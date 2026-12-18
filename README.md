@@ -64,7 +64,7 @@ cd Multimin
 docker compose --profile preview up -d --build demo
 ```
 
-Open [127.0.0.1:8788](http://127.0.0.1:8788). Try selecting a few packages and running a simulated update. Live certificate operations are unavailable in the demo. Keep this unauthenticated preview on loopback.
+Open [127.0.0.1:8788](http://127.0.0.1:8788). Try selecting a few packages and running a simulated update. Under **Certificates**, inspect **Atlas** to practice renewal or **Orion** to recover an expired certificate using a sample fingerprint. Check **Activity** for the result. All certificate changes are simulated. Restart the demo container to reset the examples. Keep this unauthenticated preview on loopback.
 
 ```sh
 docker compose --profile preview stop demo

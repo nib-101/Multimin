@@ -50,6 +50,7 @@ test_notifications.py
 test_privacy.py
 test_private_store.py
 test_resilience.py
+tests/browser/demo.cjs
 tests/browser/package-lock.json
 tests/browser/package.json
 tests/browser/run.sh

@@ -196,7 +196,7 @@ function expiryAlerts(){
  const box=$('#expiryNotice')
  box.hidden=!soon.length
  box.textContent=soon.map(h=>h.name+' · '+(daysLeft(h.certificate)<=0?'Certificate expired':'Certificate expires in '+daysLeft(h.certificate)+' days')).join('   /   ')
- const enabled=localStorage.expiryAlerts==='on'&&window.Notification?.permission==='granted'
+ const enabled=!demo&&localStorage.expiryAlerts==='on'&&window.Notification?.permission==='granted'
  $('#alerts').textContent=enabled?'Disable browser alerts':'Enable browser alerts'
  if(enabled)for(const h of soon){
   const days=daysLeft(h.certificate), key='expiry:'+h.id

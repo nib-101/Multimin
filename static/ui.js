@@ -17,7 +17,7 @@ function theme(){
  $('#mode').textContent=localStorage.light==='yes'?'☾':'☼'
  $('#palette').selectedIndex=Number(localStorage.palette||0)
  document.documentElement.dataset.theme=$('#palette').value
- document.documentElement.style.setProperty('--h',[255,190,337,28][$('#palette').selectedIndex])
+
 }
 $('#mode').onclick=()=>{localStorage.light=localStorage.light==='yes'?'no':'yes';theme()}
 $('#palette').onchange=e=>{localStorage.palette=e.target.selectedIndex;theme()}
@@ -140,6 +140,10 @@ function review(list,details=false,securityOnly=false){
   }
   content.insertAdjacentHTML('beforeend',' <button id="inspect">View certificate</button>')
   $('#inspect').onclick=()=>openCertificate(h)
+ }
+ if(demo&&details&&!busy(list[0])){
+  content.insertAdjacentHTML('beforeend',' <button id="inspect">View certificate</button>')
+  $('#inspect').onclick=()=>openCertificate(list[0])
  }
  if($('#remove'))$('#remove').onclick=()=>reviewRemoval(list[0])
 }

@@ -45,8 +45,11 @@ function certStatus(h){
  return awaitingTrust(h)?'Awaiting trust':'Valid dates'
 }
 function renderCertificates(){
- $('#certNav').hidden=demo
- if(demo)return
+ $('#certNav').hidden=false
+ if(demo){
+  $('#alerts').hidden=$('#rescan').hidden=true
+  $('#alertNote').textContent='Simulation only · Inspect Atlas for renewal or Orion for expired certificate recovery. No servers are contacted.'
+ }
  const count=hosts.filter(h=>certStatus(h)!=='Valid dates').length
  $('#certNav').textContent='Certificates'+(count?' · '+count:'')
  $('#certSummary').textContent=hosts.length+' monitored · '+count+' need attention'
@@ -61,6 +64,7 @@ function renderCertificates(){
  document.querySelectorAll('#certRows button').forEach((b,i)=>b.onclick=()=>openCertificate(hosts[i]))
 }
 async function readCert(h){
+ if(demo)return {...h.certificate,subject:'Demo · '+h.name,names:[],fields:{countryName:'US'}}
  const r=await fetch('/certificate/'+h.id,{method:'POST',headers:{'X-Multimin':'1'}})
  if(!r.ok)throw Error('Unable to read the certificate for '+h.name+(r.status===400?' · '+await r.text():''))
  h.certificate=await r.json()
@@ -113,14 +117,17 @@ function renewalForm(h,c){
  content.innerHTML=`<h2>Renew self-signed certificate</h2>
  <strong>${escapeHTML(h.address)}</strong>
  <p>DNS names · ${escapeHTML(names.join(', '))}<br>RSA 4096 · 1825 days</p>
+ ${demo?'<p class="warning">Simulation only. No keys are created and no services restart.</p>':''}
  <p>Webmin generates the key locally. Multimin backs up and replaces /etc/webmin/miniserv.pem, restarts Webmin, then verifies the replacement before updating trust. Existing sessions may disconnect.</p>
  <form id="renewForm">
  <label>Country code<input required name="country" pattern="[A-Z]{2}" maxlength="2"></label>
- ${verify?`<p>Only continue if you trust the existing key. Use SSH or the server console to run</p>
+ ${verify&&demo?`<p>In a real recovery, verify the fingerprint independently via SSH or console. For this exercise, copy this simulated console output.</p>
+ <code class="digest" id="samplePin">${escapeHTML(c.pin)}</code>
+ <label>Paste the sample fingerprint<input required name="verified" autocomplete="off"></label>`:verify?`<p>Only continue if you trust the existing key. Use SSH or the server console to run</p>
  <code>sudo openssl x509 -in /etc/webmin/miniserv.pem -noout -fingerprint -sha256</code>
  <label>Paste the fingerprint after the equals sign to authorize this renewal only<input required name="verified" autocomplete="off"></label>`:''}
  <label>Type ${escapeHTML(h.address)} to confirm<input name="confirm" required autocomplete="off"></label>
- <button class="primary">Replace certificate and restart Webmin</button></form>`
+ <button class="primary">${demo?'Simulate replacement':'Replace certificate and restart Webmin'}</button></form>`
  const f=$('#renewForm')
  f.elements.country.value=c.fields.countryName||''
  f.onsubmit=async e=>{
@@ -128,10 +135,11 @@ function renewalForm(h,c){
   const btn=f.querySelector('button')
   btn.disabled=true
   try{
-   const r=await fetch('/renew/'+h.id,{method:'POST',headers:{'Content-Type':'application/json','X-Multimin':'1'},body:JSON.stringify({pin:c.pin,inspection:c.inspection,...Object.fromEntries(new FormData(f))})})
+   const r=await fetch((demo?'/demo/renew/':'/renew/')+h.id,{method:'POST',headers:{'Content-Type':'application/json','X-Multimin':'1'},body:JSON.stringify({pin:c.pin,inspection:c.inspection,...Object.fromEntries(new FormData(f))})})
    if(!r.ok)throw Error([400,409].includes(r.status)?await r.text():'Check Activity before retrying')
    dialog.close()
    await refresh()
+   if(demo)show('<h2>Simulated renewal complete</h2><p>Webmin restart and fingerprint verification simulated for '+escapeHTML(h.name)+'. Inspect the new certificate or review Activity.</p>')
   }catch(err){alert(err.message);btn.disabled=false}
  }
 }

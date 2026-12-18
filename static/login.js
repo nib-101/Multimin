@@ -2,7 +2,7 @@ const root=document.documentElement,form=document.querySelector('#signIn')
 const palette=Number(localStorage.palette||0)
 root.classList.toggle('light',localStorage.light==='yes')
 root.dataset.theme=['Violet','Lagoon','Rose','Amber'][palette]
-root.style.setProperty('--h',[255,190,337,28][palette])
+
 form.onsubmit=async e=>{
  e.preventDefault()
  const note=document.querySelector('#result'),button=form.querySelector('button')

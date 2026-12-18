@@ -7,7 +7,7 @@ import telemetry
 import notifications
 import certificates
 import native
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 import base64
@@ -119,12 +119,23 @@ if not demo:
     private_store.private_directory(path.parent)
 alerts = notifications.Notifications(None if demo else path.with_name('notifications.json'),
                                      cipher, {} if demo else None)
+
+def demo_certificate(days, self_signed=True):
+    now = datetime.now(timezone.utc)
+    return dict(pin=secrets.token_bytes(32).hex(':').upper(), checked=int(now.timestamp()),
+                starts=(now-timedelta(days=365 if days<365 else 0)).isoformat(timespec='seconds'),
+                expires=(now+timedelta(days=days)).isoformat(timespec='seconds'),
+                validity='expired' if days<=0 else 'valid', selfSigned=self_signed)
+
+
 if demo:
     if path.exists() or path.with_name('access.json').exists() or path.with_name('notifications.json').exists():
         raise RuntimeError('Demo requires an empty data directory')
     for i, (name, count) in enumerate(zip(
             ['Atlas', 'Orion', 'Nova', 'Kepler', 'Vega', 'Lyra'], [12, 0, 5, 0, 3, 0])):
-        hosts[str(i)] = dict(name=name, address=name.lower()+'.example:10000',
+        cert = demo_certificate([12,-3,85,150,210,300][i], i%3!=2)
+        hosts[str(i)] = dict(certificate=cert, pin=cert['pin'] if cert['selfSigned'] else None,
+            name=name, address=name.lower()+'.example:10000',
             security=['package-1'] if count else [],
             packages=['package-'+str(n+1) for n in range(count)],
             status='Updates available' if count else 'Current',
@@ -490,6 +501,30 @@ def inspected(key,h,data):
 def proof_matches(data, pin):
     value = str(data.get('verified','')).strip().upper().replace(':','')
     return hmac.compare_digest(value.encode(),pin.replace(':','').encode())
+
+
+if demo:
+    @app.post('/demo/renew/<key>')
+    def simulate_renewal(key):
+        data = request.get_json()
+        with lock:
+            h = hosts.get(key)
+            if not demo or not h or h['status'] in busy:
+                abort(409)
+            c = h['certificate']
+            if not c['selfSigned'] or c['pin'] != data.get('pin'):
+                return 'Inspect the certificate again.',409
+            if data.get('confirm') != h['address']:
+                return 'Type the exact example address.',400
+            if c['validity']=='expired' and not proof_matches(data,c['pin']):
+                return 'Copy the fingerprint from the simulated console.',400
+            replacement = demo_certificate(1825)
+            h.update(certificate=replacement, pin=replacement['pin'])
+            append_event(dict(id=secrets.token_hex(12), time=int(time.time()), name=h['name'],
+                              address=h['address'], server=key, simulated=True, kind='Certificate',
+                              status='Certificate renewed', outcome='Completed',
+                              detail='Simulated replacement verified. Expires '+replacement['expires'][:10]))
+            return '',204
 
 
 def trust_certificate(data):
