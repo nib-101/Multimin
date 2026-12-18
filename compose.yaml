@@ -1,0 +1,71 @@
+x-runtime: &runtime
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "3"}
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+
+services:
+  multimin:
+    <<: *runtime
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 2.0
+    ports: ["127.0.0.1:8787:8080"]
+    volumes:
+      - storage:/data
+      - credentials:/run/mm-secrets:ro
+      - ./certs:/certs:ro
+    environment:
+      PASSWORD_HASH_FILE: /run/mm-secrets/admin.hash
+      MONITOR: "1"
+      SECURE_COOKIES: ${SECURE_COOKIES:-0}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-}
+      PUSHOVER_ENABLED: ${PUSHOVER_ENABLED:-}
+      PUSHOVER_TOKEN: ${PUSHOVER_TOKEN:-}
+      PUSHOVER_USER: ${PUSHOVER_USER:-}
+      PUSHOVER_DEVICE: ${PUSHOVER_DEVICE:-}
+      PUSHOVER_SOUND: ${PUSHOVER_SOUND:-}
+      MULTIMIN_URL: ${MULTIMIN_URL:-}
+      KEY_FILE: /run/mm-secrets/key
+  setup:
+    <<: *runtime
+    profiles: [setup]
+    network_mode: none
+    entrypoint: ["python", "setup_credentials.py"]
+    volumes:
+      - storage:/data:ro
+      - credentials:/run/mm-secrets
+  backup:
+    <<: *runtime
+    profiles: [maintenance]
+    network_mode: none
+    entrypoint: ["python", "backup.py"]
+    volumes:
+      - storage:/data:ro
+      - credentials:/run/mm-secrets:ro
+      - ./certs:/certs:ro
+  restore:
+    <<: *runtime
+    profiles: [maintenance]
+    network_mode: none
+    entrypoint: ["python", "backup.py", "restore"]
+    volumes:
+      - storage:/data
+      - credentials:/run/mm-secrets
+      - ./certs:/certs
+  demo:
+    <<: *runtime
+    profiles: [preview]
+    ports: ["127.0.0.1:8788:8080"]
+    environment:
+      DEMO: "1"
+volumes:
+  storage:
+  credentials:

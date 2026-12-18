@@ -1,0 +1,23 @@
+# Pre-release checks
+
+Keep work private until the maintainer has reviewed the exact candidate and approved publication.
+
+1. Confirm the MIT copyright notice and choose a public Git author identity. Review third-party license obligations, project naming, icon provenance and the independent-project disclaimer. Check the release file list after adding any legal files.
+2. Independent human review is deferred. Disclose that limitation in the README and release notes. Track unresolved risks and retest the agreed fixes. Do not send private operational files.
+3. Run the verification workflow on Linux AMD64 and ARM64. Check the browser and Webmin fixture logs. Rehearse an encrypted backup, key rotation and restore with synthetic credentials. Document the exact revision, dependencies and image digests. Review all scanner findings and refresh stale pins before release.
+4. From a clean checkout run `python3 tools/export.py ../candidate` into a new directory. Compare its contents against the approved list and scan it for secrets. Review author names, internal addresses, images and metadata manually. The export contains no private Git history. Initialize separate public history with the chosen identity only after approval.
+5. Configure private vulnerability reporting and notifications in the destination repository and verify the reporting path before announcing the beta. Check that the supported versions in SECURITY.md match the release. If no private path exists, defer the announcement.
+6. Publish only the reviewed files and tested images after explicit approval. Keep release tags immutable and document rollback. Never use production data for screenshots or examples.
+
+## Local verification
+
+Run from the repository root on a disposable Linux Docker host with the Compose plugin, Python 3, Bash and curl.
+
+```sh
+bash tests/verify.sh
+bash tests/browser/run.sh
+bash tests/lab/build.sh
+python3 tests/lab/run.py
+```
+
+The first script builds the image, tests it with networking disabled and checks the final system and Python packages and secrets with Trivy. High and critical findings fail the check. A separate isolated runtime check runs the packaged backup CLI and the production Gunicorn command with a due scan against a synthetic offline target. Confirm the proxy override removes host ports. Run the pre-stop check in README.md before replacing a running deployment. The browser runner downloads locked dependencies before starting an isolated synthetic login fixture. The lab downloads the Webmin package and checks its hash. It installs only fixture packages, simulates reboot and checks certificate replacement, file permissions and rollback. The workflow has read-only repository permissions and no publishing step.

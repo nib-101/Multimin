@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 270">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#bf4924"/><stop offset=".64" stop-color="#ffbf58"/><stop offset="1" stop-color="#ffe796"/></linearGradient>
+ <g id="balloon">
+  <path fill="#84222a" d="M-7 39C-17 27-38 8-33-14C-26-49 26-49 33-14C38 8 17 27 7 39z"/>
+  <path fill="#fff2bf" d="M-4 39C-17 10-31-29 0-39C31-29 17 10 4 39Z"/>
+  <path fill="#e66820" d="M0-39Q-13-20 0 39Q13-20 0-39"/>
+  <path fill="#522228" d="M-7 46H7L5 54H-5Z"/>
+ </g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1120v270H0z"/>
+<circle cx="806" cy="146" r="83" fill="#ffcb68"/><circle cx="806" cy="146" r="70" fill="#fff1bc"/>
+<use href="#balloon" transform="translate(941 81) rotate(6)"/><use href="#balloon" transform="translate(707 110) scale(.48)"/><use href="#balloon" transform="translate(1012 118) scale(.31)"/>
+<path fill="#d5702f" d="M0 150Q230 57 674 159T1120 103V270H0"/>
+<path fill="#f69938" d="M0 202Q211 136 660 190C832 209 941 127 1120 161V270H0"/>
+<path fill="#ac4427" d="M1120 161Q965 136 853 227L671 270H1120"/>
+<path fill="#833229" d="M0 165C550 76 708 225 1120 242V270H0"/>
+<path fill="#52202a" d="M1120 188C894 204 867 264 431 258L0 242V270H1120"/>
+</svg>

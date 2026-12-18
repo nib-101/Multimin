@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" sizes="72x72" href="/multimin-d744ca38.png"><title>Multimin</title><link rel="stylesheet" href="/static/style.css">
+<header><nav><b><svg width="34" height="32" viewBox="0 0 34 32"><path fill="currentColor" d="M0 28V11L8 3l9 10 9-10 8 8v17h-7V12L17 24 7 12v16Z"/></svg>Multimin</b><button id="fleet" class="active">Overview</button><button id="healthNav">Monitoring</button><button id="certNav" hidden>Certificates</button><button id="historyBtn">Activity</button><span></span><select aria-label="Palette" id="palette"><option>Violet</option><option>Lagoon</option><option>Rose</option><option>Amber</option></select><button id="mode" aria-label="Toggle light and dark mode">☼</button><button id="settingsNav" aria-label="Settings" title="Settings">⚙</button></nav></header>
+<main><div id="settingsPage" hidden></div>
+<div id="historyPage" hidden></div>
+<div id="expiryNotice" role="status" hidden></div>
+<div id="healthPage" hidden>
+<section><div class="eyebrow">SYSTEM HEALTH</div><h1>Monitoring</h1><p id="healthSummary"></p><button class="primary" id="metrics">Refresh metrics</button></section>
+<article><h2>Server health</h2><span></span><select id="healthGroup" aria-label="Monitoring group"></select><select id="healthTag" aria-label="Monitoring tag"></select></article>
+<div id="healthCards"></div>
+<p>Native Webmin metrics refresh every five minutes. CPU is sampled over a short interval. Disk usage covers local filesystems. Services show Webmin status. Containers show Docker state and health when available.</p></div><div id="certPage" hidden>
+<section><div class="eyebrow">WEBMIN TLS</div><h1>Certificates</h1><p id="certSummary"></p><button class="primary" id="rescan">Check certificates</button> <button id="alerts">Enable browser alerts</button><small id="alertNote">Notifications require an open dashboard.</small></section>
+<article><h2>Certificate inventory</h2><select class="sort" aria-label="Server order"><option value="custom">Custom order</option><option value="asc">Name A–Z</option><option value="desc">Name Z–A</option></select><button class="arrange">Reorder</button><span></span><label>Warn within <select id="warningDays"><option>7</option><option>14</option><option selected>30</option><option>60</option><option>90</option></select> days</label></article>
+<div class="panel"><table><thead><tr><th>Server</th><th>Certificate</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody id="certRows"></tbody></table></div>
+<p>Checked hourly without credentials. Warnings appear here and on the Overview tab. Renewal always requires confirmation.</p>
+</div><div id="overview"><section><div id="label">WEBMIN FLEET</div><h1>Fleet overview</h1><p id="summary"></p><button id="review" class="primary">Review updates →</button></section>
+<article><h2>Servers</h2><select class="sort" aria-label="Server order"><option value="custom">Custom order</option><option value="asc">Name A–Z</option><option value="desc">Name Z–A</option></select><button class="arrange">Reorder</button><span></span><input type="search" id="query" placeholder="Search servers…" aria-label="Search servers"><button id="scan">↻　Check all</button><button id="add" hidden>＋ Add server</button></article>
+<article class="actions"><select id="groupFilter" aria-label="Server group"></select><select id="tagFilter" aria-label="Server tag"></select><span></span>
+<button id="security">Security only</button><button id="compare">Compare versions</button><button class="danger" id="restart" disabled>Reboot selected</button></article>
+<div class="panel"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select visible"></th><th>Server</th><th>Status</th><th>Updates</th><th>Last checked</th><th></th></tr></thead><tbody id="servers"></tbody></table></div></div><p id="notice" role="status"></p></main>
+<dialog><button id="closeBtn" aria-label="Close">×</button><div id="content"></div></dialog>
+<script src="/static/account.js"></script><script src="/static/certs.js"></script><script src="/static/activity.js"></script><script src="/static/fleet.js"></script><script src="/static/ui.js"></script><script src="/static/privacy.js"></script><script src="/static/settings.js"></script></html>

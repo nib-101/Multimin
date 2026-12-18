@@ -1,0 +1,27 @@
+.env
+certs/
+__pycache__/
+state.json
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+state.tmp
+*.deb
+notifications.json
+notifications.tmp
+data/
+secrets/
+.mm-secrets/
+admin.hash
+.state.json.*
+.notifications.json.*
+access.json
+.access.json.*
+
+# Private backup artifacts
+*.mmbak
+*.mmbak.partial
+backups/

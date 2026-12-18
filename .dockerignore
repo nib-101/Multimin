@@ -1,0 +1,14 @@
+*
+!app.py
+!static/
+!native.py
+!certificates.py
+!telemetry.py
+!notifications.py
+!requirements.lock
+!private_store.py
+!setup_credentials.py
+!access.py
+!rpc_limits.py
+!perimeter.py
+!backup.py

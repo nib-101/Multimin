@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="/multimin-d744ca38.png">
+<title>Sign in · Multimin</title><link rel="stylesheet" href="/static/style.css">
+<body class="loginScreen">
+<main class="panel loginPanel">
+<section><img src="/multimin-d744ca38.png" width="48" height="48" alt=""><h1>Multimin</h1></section>
+<form id="signIn" method="post">
+<h2>Sign in</h2>
+<label>Username<input name="username" autocomplete="username" value="admin" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+<label>Authenticator or recovery code<input name="code" autocomplete="one-time-code" placeholder="Only if two-factor is enabled"></label>
+<button class="primary">Sign in</button>
+<p role="alert" id="result"></p>
+</form></main><script src="/static/login.js"></script></body></html>

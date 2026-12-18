@@ -1,0 +1,12 @@
+# Use this override with compose.yaml and a dedicated existing proxy network.
+services:
+  multimin:
+    ports: !reset []
+    networks: [proxy]
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      TRUSTED_PROXY: ${TRUSTED_PROXY:?Set the proxy IP}
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?Set the private proxy network name}
