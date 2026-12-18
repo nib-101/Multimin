@@ -1,18 +1,83 @@
-# Multimin
+![Multimin — One dashboard for your Webmin servers](docs/images/multimin.svg)
 
-I built Multimin because I wanted one place to check for updates across my Webmin servers. I’m new to releasing software publicly, and I vibe coded much of this with AI assistance. It started as a tool for my own homelab. If you have a similar setup, I hope it helps.
+<p align="center">
+  <strong>Experimental preview</strong> &nbsp; · &nbsp; Docker &nbsp; · &nbsp; AMD64 + ARM64 &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
+</p>
+<p align="center">
+  <a href="#try-the-demo">Try the demo</a> &nbsp; · &nbsp; <a href="#connect-your-first-server">Installation</a> &nbsp; · &nbsp; <a href="docs/guide.md">Operator guide</a> &nbsp; · &nbsp; <a href="SECURITY.md">Security</a>
+</p>
 
-**Experimental pre-release.** Start with disposable hosts and keep the dashboard on a private management network. Multimin is an independent project and is not affiliated with Webmin. Read the [security policy](SECURITY.md) and [verification guide](RELEASE.md) before evaluating it.
+I built Multimin because checking for updates in my homelab meant opening one Webmin tab after another. I wanted to see which machines needed attention, pick the packages I was ready to install, and leave the rest for another day.
 
-I’ve spent much of the development time on security because Multimin handles privileged credentials. Two AI-assisted reviews led to fixes and new regression tests. There has been no independent human security review. Please report concerns privately.
+This is my first time sharing a project like this. I vibe coded much of it with AI help, and I use it on my own servers. If you’ve ever lost track of which machine you just updated, I hope it helps you too.
 
-## Scope
+![Fleet overview in Violet dark mode. Atlas and Cedar have updates available, and Cedar also has a reboot flag.](docs/images/overview.png)
 
-Multimin is a single-admin Webmin dashboard. Start with a disposable Debian or Ubuntu APT machine. Single-package and bulk installs have been tested against two disposable Debian 12 hosts running Webmin 2.680. Some updates have also been installed in my own homelab. Other Webmin and operating system versions may behave differently. Requires Webmin Basic authentication, RPC privileges and the package-updates module with get_updates_error. Uses native Webmin RPC over HTTPS with no additional agent or XML parser. If the native endpoint returns HTTP 404 during discovery, Multimin can use XML-RPC, which requires XML::Parser. Discovery scans retry native RPC after a previous fallback. Failed installs are never replayed over another transport. Webmin session cleanup failures are logged separately and preserve the operation result. Treat RPC credentials as root-equivalent.
+*All screenshots use fictional servers. The reboot flag shows what Webmin reports now. It can change after an update.*
 
-## Start
+## A maintenance run
 
-On a **new** installation only, run the one-time offline setup. For an existing installation, see Migration below.
+1. **Find the right machines.** Filter by group or tag, then check the visible servers. Schedule future checks if you’d like a heads-up through Pushover.
+2. **Choose what to install.** Compare package versions, select individual updates, or narrow the list to packages Webmin marks as security updates. Review the selection for each machine before starting a bulk install.
+3. **Check the result.** See which versions Webmin reports afterward, look for services that haven’t come back, and search Activity for what changed. Reboots require a separate confirmation.
+
+Scheduled checks never install packages. APT resolves versions and dependencies at install time.
+
+## A closer look
+
+Multimin includes four illustrated themes, each with light and dark modes. Open a view below to see it full size.
+
+<details>
+<summary><strong>Monitoring · Lagoon</strong> — CPU, memory, disk, services and Docker containers</summary>
+
+![Monitoring in Lagoon light mode with utilization gauges, uptime and individual service and container states](docs/images/monitoring.png)
+
+Discover services and containers on each server and choose which ones to follow. A running service can still be unhealthy, so I keep a separate uptime monitor for end-to-end checks.
+
+</details>
+
+<details>
+<summary><strong>Certificates · Rose</strong> — expiration warnings and self-signed renewal</summary>
+
+![Certificate inventory in Rose dark mode showing Beacon inside the selected 60-day warning window](docs/images/certificates.png)
+
+Check expiry dates across the fleet. For supported self-signed Webmin certificates, you can review a renewal, have Webmin generate the key on the server, and verify the replacement. [Read the trust and recovery steps](docs/guide.md#certificate-monitoring-and-renewal) before using this on a remote machine.
+
+</details>
+
+<details>
+<summary><strong>Activity · Amber</strong> — searchable history and package versions</summary>
+
+![Activity in Amber light mode with a package install expanded to show the previous, requested and installed versions](docs/images/activity.png)
+
+Search by server, package or version. Export a daily summary or a detailed CSV, and choose how long to keep the history.
+
+</details>
+
+## Try the demo
+
+With Git, Docker and the Docker Compose plugin installed, run these commands on your computer. The demo uses simulated servers and requires no Webmin credentials.
+
+```sh
+git clone https://github.com/nib-101/Multimin.git
+cd Multimin
+docker compose --profile preview up -d --build demo
+```
+
+Open [127.0.0.1:8788](http://127.0.0.1:8788). Try selecting a few packages and running a simulated update. Live certificate operations are unavailable in the demo. Keep this unauthenticated preview on loopback.
+
+```sh
+docker compose --profile preview stop demo
+```
+
+## Connect your first server
+
+Start with a disposable Debian or Ubuntu machine using APT. Multimin uses Webmin’s existing HTTPS RPC interface, so there’s no separate Multimin agent to install. You’ll need Webmin Basic authentication, RPC privileges and the package updates module. The [compatibility notes](docs/guide.md#scope) cover the tested versions and fallback behavior.
+
+> [!WARNING]
+> Treat saved Webmin credentials as root-equivalent. Keep the dashboard on a private management network. Use a trusted HTTPS proxy for LAN access and enable two-factor authentication. Never expose the dashboard directly to the internet.
+
+For a **new installation**, run from the cloned repository. If you already have data, follow the [migration guide](docs/guide.md#migration) instead.
 
 ```sh
 mkdir -p certs
@@ -20,274 +85,18 @@ docker compose run --rm --build setup
 docker compose up -d --build multimin
 ```
 
-Choose an admin password of at least 15 characters and save it in a password manager. Sign in as admin at http://127.0.0.1:8787 on the Docker host or through SSH port forwarding. Keep access private. Use an HTTPS reverse proxy with a trusted certificate for LAN access.
+Open [127.0.0.1:8787](http://127.0.0.1:8787) on the Docker host or through an SSH tunnel. Sign in as `admin` with the password you just chose. Set up 2FA in **Settings → Account security**, then choose **Add server**.
 
-Setup writes a random encryption key and a salted scrypt admin verifier to the separate credentials volume. The application mounts this volume read-only at /run/mm-secrets. Back it up separately from the storage volume. Losing the key prevents recovery of saved Webmin and Pushover credentials. Never run `docker compose down -v` on an installation you want to keep.
+Before trusting a self-signed certificate, verify its fingerprint from the server console or a trusted SSH session. Back up the encryption key and data before relying on the dashboard.
 
-For the unauthenticated simulation on **127.0.0.1:8788** run
-`docker compose --profile preview up -d --build demo`. Restart demo to reset it. Stop it with `docker compose --profile preview stop demo`.
+[HTTPS setup](docs/guide.md#https-reverse-proxy) · [Certificate trust](docs/guide.md#self-signed-webmin-certificates) · [Backup and restore](docs/guide.md#encrypted-backups-and-relocation) · [Pushover](docs/guide.md#scheduled-checks-and-pushover)
 
-## Admin sign-in
+## Security and testing
 
-Sign in with the existing admin password on the Multimin page. The dashboard no longer accepts HTTP Basic authentication. Webmin authentication between Multimin and your servers is unchanged. Keep Multimin on a trusted private network. For HTTPS deployments, configure the external origin and trusted proxy below. This enables a Secure, host-only cookie with the __Host- prefix. The default Compose configuration supports plain HTTP on loopback for local use and SSH tunnels. Never expose that HTTP endpoint directly to the LAN or internet.
+I’ve spent a lot of time on security because a mistake here could affect several machines at once. Two AI-assisted reviews led to fixes and new tests. **Multimin hasn’t had an independent human security review.** Please evaluate it carefully and [report security concerns privately](SECURITY.md).
 
-Settings → Account security includes Sign out and Sign out everywhere. Up to 16 sessions are kept in worker memory. Sessions expire after 30 minutes of inactivity, after 12 hours total or on application restart. Dashboard polling does not count as activity. Five failed sign-ins per source or 30 overall within one minute temporarily pause sign-in. Signed-in confirmations and two-factor changes share a separate five-failure budget per session per minute. Concurrent authentication attempts in the same category can receive a one-second retry response. Successful checks do not consume or clear this budget. Limits reset on worker restart. Add rate limiting at the reverse proxy as well.
-
-To enroll, re-enter the admin password and scan the locally generated QR code with a TOTP authenticator. Confirm with a six-digit code within five minutes. Store the eight single-use recovery codes privately when shown. Future sign-ins require the password and a fresh code. If the device is lost, use a recovery code to sign in and a second code to disable two-factor authentication before enrolling again. Keep at least two unused recovery codes available. Enabling or disabling the factor revokes other sessions. Keep the host clock synchronized.
-
-The encrypted access.json file stores the factor and consumed-code state. Include it in backups. A stale restore may reinstate previously used recovery codes or earlier enrollment settings. Re-enroll after recovery. Treat write access to the data volume as administrative access.
-
-### Confirming sensitive actions
-
-After ten minutes, the next install, reboot confirmation, server addition or removal, certificate trust change or renewal, history cleanup or Pushover change or test requires your password and a fresh second factor if enabled. Verification rotates the session cookie without extending the absolute sign-in lifetime. Review short-lived confirmations again if they expire.
-
-### HTTPS reverse proxy
-
-Local mode accepts only localhost, 127.0.0.1 and [::1] Host values. Keep the loopback binding for local mode. For HTTPS use a containerized reverse proxy with a fixed address on a dedicated existing Docker network. Never trust a shared bridge gateway as the proxy. Other processes on the Docker host may share its address.
-
-Set these variables in your private Compose environment to remove host port publishing with the proxy override.
-
-```ini
-PUBLIC_ORIGIN=https://admin.example
-TRUSTED_PROXY=192.0.2.10
-PROXY_NETWORK=private_proxy
-COMPOSE_FILE=compose.yaml:compose.proxy.yaml
-```
-
-Confirm that `docker compose config` lists no published ports for multimin before starting it. Keep the resolved configuration private. Use the exact lower-case HTTPS origin without a trailing slash, including any non-default port. Use the fixed source IP Multimin sees for the proxy. The proxy must enforce HTTPS, preserve Host, overwrite X-Forwarded-Proto with https and set or append the actual client address as the last X-Forwarded-For entry. Do not trust inbound forwarding headers from browsers. Restrict access to the backend to this proxy. Changing its IP requires updating TRUSTED_PROXY. This mode automatically enables Secure cookies. Browser POST origins must match. API clients without Origin still need the custom header and authentication. The container health endpoint is independent of the proxy.
-
-## Container security and verification
-
-The runtime supports Linux AMD64 and ARM64. It runs as UID/GID 10001 with a read-only root filesystem, dropped capabilities, privilege escalation disabled and a 128-task limit. Compose mounts a writable data volume and a small temporary filesystem. Ensure any replacement data mount is writable by the configured user. The image has no shell or package manager. Use Docker logs for diagnostics.
-
-The Dockerfile pins the multi-architecture Python base by digest. Python dependencies in requirements.lock have exact versions and SHA-256 hashes for both architectures. When refreshing, resolve Flask, cryptography, Gunicorn and tzdata together in the pinned builder for both targets. Review the full dependency list and wheel hashes against PyPI. Refresh the base digest regularly. Alpine libraries come from the signed distribution repositories at build time, so rebuild with a fresh package index and rescan each release image on both architectures.
-
-```sh
-docker build --pull --no-cache -t multimin:check .
-docker run --rm --network none -v "$PWD:/app:ro" multimin:check python -m unittest
-trivy image --scanners vuln --exit-code 1 --severity HIGH,CRITICAL multimin:check
-```
-
-Run the isolated Webmin lab below before deployment. Use the same scanned image for deployment and retain the previous image for rollback.
-
-## Operation
-
-Add a DNS name or IPv4 address with optional port (default 10000). For private CAs place PEM CA certificates in certs/ with a .crt extension. Names must match certificates. Check failed can indicate credentials, RPC permissions, unsupported packages or repository errors.
-
-Review affects visible selected servers, defaulting to all visible servers with updates. Up to six run concurrently. APT resolves dependencies and versions at execution time. The review lists candidates, not a locked transaction. Inspect Webmin after failures or interruptions before retrying. Remote jobs may continue after timeouts. Activity retains up to 5,000 events. Keep one worker and one replica.
-
-The administrator can register any reachable Webmin address. Limit outgoing connections at the network boundary to approved destinations, DNS and any required Pushover access. Verification reflects the target’s own reported package state. Independently confirm important changes.
-
-Account event logs include the action and outcome for authentication, throttling, factor changes and sign-out. Use `docker compose logs multimin` to review them. These messages omit client addresses, usernames, cookies and submitted values. Operational logs can still identify managed servers. Compose uses the local logging driver with three 5 MB files per container. Replace or export logs under your own retention policy before recreating a container.
-
-## Before stopping or upgrading
-
-Pause scheduled scans, wait for active jobs and avoid starting new work. Run this check immediately before stopping Multimin.
-
-```sh
-docker compose exec -T multimin python - <<'PY'
-import json, pathlib, sys
-p = pathlib.Path('/data/state.json')
-hosts, events = json.loads(p.read_text()) if p.exists() else ({}, [])
-if any(h.get('operation') or h['status'] in ('Checking','Installing','Rebooting','Renewing') for h in hosts.values()) or any(e.get('outcome')=='Running' for e in events):
-    sys.exit('Jobs are active. Wait and repeat the check.')
-print('No active jobs recorded.')
-PY
-```
-
-This is a point-in-time check. It cannot cancel remote work. After an interrupted operation, verify the actual server state before retrying. Resume the previous schedule after startup.
-
-## Migration
-
-### Upgrade from the original generated .env
-
-Keep the same Compose project name and storage volume. Wait for jobs to finish, stop the application and make a protected backup of the data and original credentials before upgrading. With the updated Compose file in place, run
-
-```sh
-docker compose stop multimin
-docker compose run --rm --build -T setup migrate < .env
-docker compose up -d --build multimin
-```
-
-The migration reads the original unquoted MULTIMIN_PASSWORD and MULTIMIN_KEY lines without executing the file. It checks the key against saved encrypted records, preserves the password and refuses to replace an existing credential set. Custom password formats may require a manual migration. Confirm login, server connectivity and notification settings before retiring old secrets. Remove the two legacy lines from the active .env after verification. Keep any required rollback copy encrypted and separate from the application.
-
-### Change the admin password
-
-With a verified backup available, stop the service and run the interactive helper in the existing Compose project. Supply the current password and a different new one of at least 15 characters. The helper replaces only the verifier. Two-factor settings remain in effect.
-
-```sh
-docker compose stop multimin
-docker compose run --rm --build setup change-password
-docker compose up -d multimin
-```
-
-### Encrypted backups and relocation
-
-Use the offline Compose helpers from this checkout. They share no network with the fleet. The encrypted archive includes the server list, credentials and certificate pins, Activity, monitoring selections, notification settings and delivery state, admin verifier, application encryption key, and optional two-factor enrollment and recovery-code state. It also includes public custom CA files with simple names ending in .crt. The container image, reverse proxy, DNS, external environment settings, externally mounted overrides, live sessions and remote Webmin files are outside the archive.
-
-The archive contains the application key. Protect the independent **backup key** separately. Anyone with both can read the entire backup. Losing that key makes the archive unrecoverable. Keep the original deployment until you have checked the restore. Copy the backup and key to separate protected off-host locations. Never put either in Git.
-
-**Create a backup key once** under the account that runs Compose. Use Bash. Keep the final newline in this one-line key file.
-
-```bash
-umask 077
-mkdir -p "$HOME/.config/multimin" "$HOME/Backups/Multimin"
-key="$HOME/.config/multimin/backup.key"
-(set -C; python3 -c 'from secrets import token_urlsafe; print(token_urlsafe(32)+"=")' > "$key")
-```
-
-**Back up** after all fleet jobs finish. Build the helper before redirecting its output. Stop the app for a consistent snapshot. The helper checks for running jobs and changes during collection. It accepts up to 64 MiB of input and rejects symlinks, non-regular files, unsafe CA names and PEM private keys in the CA directory.
-
-```bash
-(
-  set -euo pipefail
-  umask 077
-  key="$HOME/.config/multimin/backup.key"
-  archive="$HOME/Backups/Multimin/multimin-$(date -u +%Y%m%dT%H%M%SZ).mmbak"
-  docker compose build backup
-  docker compose stop multimin
-  trap 'docker compose start multimin' EXIT
-  set -C
-  docker compose run --rm -T backup create < "$key" > "$archive.partial"
-  cat "$key" "$archive.partial" | docker compose run --rm -T backup compare
-  mv -n "$archive.partial" "$archive"
-)
-```
-
-Compare checks the decrypted contents against the source. Only keep a completed .mmbak as a backup. To check a saved archive later, use the verify command below. It checks authentication, structure and credential decryption without comparing to the current fleet.
-
-**Restore to a fresh deployment** using the same release. Use a separate Compose project name and empty storage and credentials volumes. Do not run setup first. The certs directory must be empty and readable by UID 10001. If the backup contains CA files it must also be writable by that UID. With standard rootful Docker on Linux, create an empty certs directory owned by 10001 with mode 0700 for that case. Adjust ownership for user namespace mappings if applicable.
-
-```bash
-set -o pipefail
-key="$HOME/.config/multimin/backup.key"
-archive="$HOME/Backups/Multimin/REPLACE_WITH_BACKUP_NAME.mmbak"
-mkdir -p certs
-docker compose build backup restore multimin
-cat "$key" "$archive" | docker compose run --rm -T backup verify
-cat "$key" "$archive" | docker compose run --rm -T restore
-cat "$key" "$archive" | docker compose run --rm -T backup compare
-```
-
-Stop on any failure. The restore refuses nonempty destinations and verifies the files after writing. It places the application key last. If interrupted, inspect the destination and retry in new empty volumes. Never delete existing production volumes to clear an error.
-
-For a rehearsal, leave the restored application stopped or use a network-isolated instance with MONITOR=0. For a real cutover, stop the original instance, restore the external settings, check the time zone and secure cookie setting, then run `docker compose up -d multimin` on the destination. Overdue scans and pending notifications can resume at startup. Confirm login, history and fleet connectivity. Older backups may re-enable previously consumed recovery codes or restore old certificate pins. Re-enroll two-factor authentication and review trust and notification settings after recovery. Do not run two schedulers against the same fleet.
-
-The runtime also accepts KEY_FILE and PASSWORD_HASH_FILE paths for externally provisioned credentials. For compatibility, KEY and PASSWORD or PASSWORD_FILE are supported with custom Compose configurations. Avoid plaintext environment values. Set only one source per credential. File changes require a restart. Startup stops if stored credentials fail to decrypt. Never resolve this by generating a new key over existing data.
-
-### Rotate encryption keys during an offline restore
-
-Work on a verified backup copy. Set `key` and `archive` to the old key and archive paths. Use a fresh independent key on protected storage separate from the new archive. Run in Bash with a new filename for each output. In this example `newkey` points at a separate mounted key store. The helper rotates the application key and re-encrypts server credentials, notification keys and second-factor state. It leaves the original files and password verifier unchanged.
-
-```bash
-(
-  set -euo pipefail
-  umask 077
-  set -C
-  newkey=/mnt/private-keys/multimin-new.key
-  next="$HOME/Backups/Multimin/rotated.mmbak"
-  python3 -c 'from secrets import token_urlsafe; print(token_urlsafe(32)+"=")' > "$newkey"
-  cat "$key" "$newkey" "$archive" | docker compose run --rm -T backup rotate > "$next"
-  cat "$newkey" "$next" | docker compose run --rm -T backup verify
-)
-```
-
-For recovery from one unwanted host record, append `--remove-address server.example:10000` immediately after `rotate`. This requires one exact address. It removes that server and its notification tracking and overrides from the new snapshot, retaining Activity. The input must still pass backup validation.
-
-Restore the new archive with its new backup key to empty destinations as described above. Check the result before cutover. The original installation and old archives still use their previous keys. If credentials were exposed, also change the underlying Webmin and Pushover credentials, password and second factor. Re-encryption alone cannot invalidate old copies.
-
-## Self-signed Webmin certificates
-
-Open Details → View certificate. Compare the full SHA-256 fingerprint with the certificate on the server over a trusted channel. For example, on the server run `openssl x509 -in /etc/webmin/miniserv.pem -noout -fingerprint -sha256` if that is the configured certificate file. Choose Review certificate trust, enter the exact address including the port and paste the SHA-256 fingerprint from the trusted console. For a replacement, compare the old and new fingerprints and investigate unexpected changes. The confirmation is bound to your session, server, inspected certificate and previous trust state. Multimin rechecks the peer before saving. Approval expires in five minutes. This replaces issuer and hostname verification for that entry with an exact certificate match. Validity dates are still enforced. Repeat verification after renewal, or use Restore standard TLS to return to normal CA validation.
-
-In Details or Review updates, packages start unchecked. Choose individual updates, all packages on one server, or all listed updates. Confirmation sends only selected packages. Each host rescans first and skips installation if its candidate list changed. APT can also change dependencies. The dashboard does not predict reboot requirements.
-After successful live scans and installations, Multimin asks Webmin for the current system reboot flag. Unknown means the check was unavailable. Multimin never schedules a reboot.
-
-## Certificate monitoring and renewal
-
-The live Compose service inspects the TLS certificate presented by each enrolled address hourly without credentials. Certificates → Check certificates refreshes the inventory. Warning thresholds are local to your browser. Dates alone do not establish trust. Monitoring does not trigger renewal.
-
-Renewal is experimental and manual, one server at a time. Tested on disposable Webmin 2.680 on Debian with native RPC, OpenSSL and the default combined key and certificate at /etc/webmin/miniserv.pem. Use only for directly served, self-signed DNS certificates. Avoid proxies, per-IP overrides, shared keys, separate key and cert files, and externally managed certificates. Verify this layout, keep console access and make an independent backup first. Do not make concurrent certificate changes.
-
-Open Certificates → Inspect → Review renewal or Review recovery. Check names and country, then type the address including port. For expired or unpinned certificates obtain the fingerprint independently over trusted SSH or a console on the target.
-
-```sh
-sudo openssl x509 -in /etc/webmin/miniserv.pem -noout -fingerprint -sha256
-```
-
-Only proceed if you trust the original key. Paste the digest after the equals sign. Recovery authorizes sending stored credentials to that exact expired certificate for this operation only. Ordinary connections continue enforcing expiry. If the key may be compromised, replace it locally instead.
-
-Multimin asks Webmin to generate a 4096-bit RSA key locally for 1825 days, preserving supported subject fields and DNS names and including the connection hostname. It verifies the staged public certificate, backs up the old combined PEM via a hard link, atomically renames the staged PEM over the original and restarts Webmin. It saves the new pin only after seeing the expected valid certificate on a fresh connection. Other clients may need to trust the new certificate.
-
-If activation is interrupted, inspect the expected fingerprint and backup path in Certificates. Check the active PEM and served fingerprint from the console. For manual rollback, copy the verified backup with permissions preserved to a fresh temporary path in /etc/webmin, rename it over miniserv.pem and restart Webmin locally. Restoring an expired certificate restores its expired status. Resolve any discrepancy before reconnecting. After independent verification, reload the certificate and choose Review certificate trust. Confirm the exact address and paste the locally obtained fingerprint. Multimin accepts only a valid expected replacement or known previous certificate after a fresh handshake. An expired rollback needs local renewal. For other unresolved pending records re-enroll only after local verification. Multimin attempts cleanup when validation fails before activation. Backups and abandoned .new-* files contain private keys. Protect them and remove obsolete copies on the server after verification. No automatic rollback or scheduled renewal is performed.
-
-## Fleet order and trust
-
-Overview and Certificates share a sort mode per browser. Reorder opens the full fleet, including servers hidden by search. Drag a row or use the arrows, then save to store the custom order in Multimin. Alphabetical sorting leaves that order intact. New servers append to the custom list.
-
-Valid self-signed certificates awaiting approval show Awaiting trust. Outside the configured warning window, manual renewal is under Advanced options. Inside it, renewal is prominent. Expired certificates use the recovery flow. Sorting and viewing certificates never change trust.
-
-## Repeatable installation tests
-
-From the project root, with Docker, Bash, curl, sha256sum and Python 3.10+ installed, run
-
-```sh
-bash tests/lab/build.sh
-python3 tests/lab/run.py
-```
-
-The build downloads Webmin 2.680 and verifies the Debian archive checksum. The lab runs two disposable Webmin containers and an independent Multimin container on an internal Docker network with no published ports or production volumes. Each target starts with three tiny version 1 packages and a local APT repository offering version 2. The runner checks package versions directly using dpkg-query before and after installing one package on one host and then all remaining packages on both hosts. It checks automatic outage recovery with Gunicorn and MONITOR=1, disk utilization and Webmin status, simulated reboots, certificate rotation with multiple subject fields, rollback, replacement trust, unpinning and expired certificate recovery. The lab redirects the boot ID path for simulated reboots. Containers and the network are removed after the run. The cached test images can be reused with the second command. Never deploy the fixture image as a server.
-
-## Activity history and privacy
-
-Open Activity for the fleet or Details → View activity for a single server. Search names, addresses, packages and versions. Filter by server, action, outcome and local calendar dates. Expand an event to see the Webmin result, package changes, elapsed time, remaining updates and reboot status.
-
-Settings → Activity privacy controls retention independently of notification settings. The default limit is 5,000 entries with no age cutoff. Optional retention periods are 7, 30, 90, 180 and 365 days. Applying a period deletes matching finished records immediately and enables recurring cleanup during monitoring. Choose Event limit only to stop age-based cleanup. The monitor checks about once per minute. A separate one-time cleanup can target the entire fleet or a specific current or removed server. Review the count and type the confirmation within two minutes. Running operations are protected. Cleanup uses elapsed 24-hour days and the recorded event time.
-
-Disconnecting a server removes its active configuration, encrypted login and notification tracking and overrides. By default, its Activity history remains. To remove its finished records too, check the erase option and type its exact address. Links use server IDs. Re-adding the same name creates a new ID. Legacy entries without IDs and older fleet summaries may still include identifying information. Only fleet-wide cleanup covers these entries. Removal does not modify remote servers. Cleanup cannot recall delivered or in-flight messages, erase downloads, clear already open tabs or change existing backups. It is logical deletion from the active files, not secure media erasure.
-
-Export CSV uses the current Activity filters. The summary includes only local dates and counts grouped by action and outcome. The full export includes addresses, package names and versions, timestamps and operational details. Both files can reveal operational patterns. Store them privately. Browser certificate notifications are separate from Pushover and can show server names on the device.
-
-## Fleet management and monitoring
-
-Open Details → Groups, tags & services to assign a server to multiple groups and tags. Use Monitoring → Configure to search systemd and init services (up to eight) and Docker containers (up to 128 per host). Selections persist across searches. Enter an exact service name if discovery misses it. Service names are checked with Webmin’s init module. The default is webmin. Status reflects Webmin’s service state, not application-level availability. Monitoring samples registered native RPC servers every five minutes. It reads fixed Linux system files for OS, kernel, CPU counters, available memory, uptime and boot time and uses Webmin for local filesystem totals. Containers may report host metrics. Missing measurements are shown as unknown. The sample timestamp indicates freshness.
-
-Discovery uses fixed read-only commands through Webmin native RPC. It requires access to the init module and its command helper. The Docker CLI, timeout utility and access to the local Docker Engine must be available to Webmin. No Docker socket mount or new network listener is needed. Opening Configure queries both inventories. Periodic monitoring only queries Docker on hosts with selected containers, using one listing per sample. A container is tracked by name across recreations. Running reflects process state, while Healthy, Starting and Unhealthy reflect configured Docker health checks. Missing means a completed listing omitted the saved name. Unknown means Docker could not be queried reliably. No automatic restarts are performed.
-
-On Overview, group and tag filters intersect with search. Package comparisons use the checked servers, or all visible servers if none are checked. Enter the exact APT name to compare installed versions. Security only uses Webmin’s security flag from a fresh update check. Multimin checks the flag again before installation. Repositories that omit this flag may have unclassified security fixes. APT can resolve additional dependencies.
-
-Reboot selected requires explicit selection, a successful native check and a single-use confirmation within 90 seconds. Servers can go offline simultaneously. The worker requires a boot ID before sending one reboot request and polls for a changed boot ID for about five minutes. Check Activity and verify locally if unconfirmed. The lab substitutes a marker command for Webmin’s reboot command and does not exercise physical restarts.
-
-Certificates → Enable browser alerts requests permission for local notifications. Keep the dashboard open on HTTPS or localhost. The selected warning window, 14-day, 7-day and expired stages trigger once per certificate and stage in that browser. An in-app banner remains available without notification permission.
-
-## Connection health
-
-Unreachable describes the path from the Multimin container to Webmin. It does not establish that the host itself is down. Overview excludes unreachable servers from current and pending counts. Monitoring preserves the last successful sample as stale when available. Check the failure reason, outage start, last contact and last attempt in Details. Retry connection requests an immediate probe. Ordinary authenticated requests allow six seconds to connect, separately from operation timeouts.
-
-Once a failure is detected, the production monitor retries the TLS handshake about once per minute. After contact returns, normal update checks resume for previously current servers, pending updates and failed checks. Certificate verification and pinning still apply. An uncertain install or reboot must be verified manually. Failed writes are never automatically replayed. Activity → Connection records outage and recovery transitions, with the observed duration on recovery.
-
-## Scheduled checks and Pushover
-
-Open Settings (gear) to choose manual, hourly, six-hourly, twelve-hourly or daily update checks. Intervals start when saved. Daily checks follow the selected IANA time zone. Multimin resumes with one catch-up scan after downtime. It skips unreachable, busy and untrusted servers. Scheduled scans never install packages. Run one application worker with MONITOR=1 and persistent /data for scheduling and alert processing.
-
-Register a Pushover application using the 72×72 PNG linked in Settings. Enter the app token and user key, save, then send a test. Tests use saved credentials, bypass quiet hours and can be sent before enabling automatic delivery. A successful response confirms acceptance by Pushover. Check Activity → Notification for results. Set a dashboard URL if you want a return link. Private URLs require your LAN or VPN.
-
-Multimin encrypts Pushover credentials entered through Settings before storing them in /data/notifications.json. Keep the key and data private and back both up. Compose can set PUSHOVER_TOKEN, PUSHOVER_USER, PUSHOVER_DEVICE, PUSHOVER_SOUND, PUSHOVER_ENABLED (true or false) and MULTIMIN_URL. Nonempty overrides lock those fields in Settings. Removing an override restores the previous UI value. Avoid committing credentials. For external secrets, set PUSHOVER_TOKEN_FILE and PUSHOVER_USER_FILE to paths in read-only mounts in a custom Compose override. Leave the corresponding plain values empty. Environment variables are visible to Docker administrators.
-
-Delivery is off by default. Once enabled, the next successful check reports outstanding versions and later checks report new versions. Ordinary and security package categories are independent. Scheduled scans combine results into one summary. Availability alerts are off by default. Override any rule by selecting a server under Notification rules. Failed samples count once each, unknown readings do not imply failure, and recovery requires a previously accepted outage alert. Service and Docker samples normally arrive every five minutes. Maintenance suppresses availability alerts during operations and for five minutes afterward. Quiet hours defer automatic delivery. Transient failures pause the queue for 15 minutes. Permanent HTTP client errors pause automatic delivery across restarts until you save corrected settings or a test succeeds. Ambiguous network failures can cause duplicates.
-
-If you choose detailed alerts, Pushover receives titles, server names, event descriptions, selected service or container names, counts and the optional dashboard link. No Webmin passwords are sent. The notification engine needs outbound HTTPS to api.pushover.net. It cannot report loss of the Multimin host or its own internet connection while offline. Keep independent monitoring for those failures.
-
-New configurations default to **Send minimal alerts without a link**. Existing explicit choices are preserved. Minimal alerts use a generic Multimin message. This also applies to test messages and suppresses the dashboard URL even when configured through Compose. Routing credentials, optional device and sound, and delivery timing remain visible to Pushover. Check Activity locally for the event.
-
-## Remote data limits and monitor health
-
-Multimin allows two concurrent connections per Webmin address. Each RPC HTTP exchange has an elapsed-time deadline including connection setup and response transfer. A connection attempt has at most six seconds. Typical RPC requests have 180 seconds, monitoring requests have 12 seconds and an install request has 900 seconds. An operation may involve several exchanges. A timeout cannot cancel work already running on Webmin. Check an uncertain installation directly before retrying.
-
-A response can contain at most 8,000,000 bytes. Update scans accept up to 4,096 rows and 262,144 combined package name and version characters including separators. Individual names and versions are limited to 255 and 256 characters respectively. An invalid or oversized plan fails the check and prevents installation from that plan. Installed version lookups accept up to 20,000 records. Discovery accepts up to 10,000 lines and 1,048,576 characters. Missing or non-finite utilization readings appear as unknown. Legacy non-finite numbers in state.json become null on the next save.
-
-The Docker health check calls GET /healthz. This unauthenticated endpoint returns only OK or Unavailable. With MONITOR=1 it requires a successful scheduling cycle within 150 seconds. Failed scheduling cycles retry every minute. Individual Webmin outages do not mark the dashboard unhealthy. Check individual samples and service status separately. An unhealthy status alone does not trigger a container restart.
+The [verification workflow](.github/workflows/verify.yml) runs on AMD64 and ARM64. It builds and scans the container, exercises sign-in and recovery, and tests individual and bulk updates on disposable Webmin servers. The reboot test uses a simulation. [Run the checks yourself](RELEASE.md#local-verification).
 
 ## License
 
-Multimin is available under the [MIT License](LICENSE). Third-party components retain their own licenses.
+[MIT](LICENSE). Third-party components retain their own licenses. Multimin is an independent project and is not affiliated with Webmin.

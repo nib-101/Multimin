@@ -12,6 +12,12 @@ backup.py
 certificates.py
 compose.proxy.yaml
 compose.yaml
+docs/guide.md
+docs/images/activity.png
+docs/images/certificates.png
+docs/images/monitoring.png
+docs/images/multimin.svg
+docs/images/overview.png
 native.py
 notifications.py
 perimeter.py
