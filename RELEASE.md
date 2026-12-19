@@ -21,3 +21,11 @@ python3 tests/lab/run.py
 ```
 
 The first script builds the image, tests it with networking disabled and checks the final system and Python packages and secrets with Trivy. High and critical findings fail the check. A separate isolated runtime check runs the packaged backup CLI and the production Gunicorn command with a due scan against a synthetic offline target. Confirm the proxy override removes host ports. Run the pre-stop check in README.md before replacing a running deployment. The browser runner downloads locked dependencies before starting an isolated synthetic login fixture. The lab downloads the Webmin package and checks its hash. It installs only fixture packages, simulates reboot and checks certificate replacement, file permissions and rollback. The workflow has read-only repository permissions and no publishing step.
+
+## Private candidate rehearsal
+
+On the private repository's main branch, manually run **Verify Multimin** with **Retain verified images for private review** enabled. Each native runner packages its tested image after the Webmin checks. Download both artifacts within seven days. Reject the pair if either job fails. This workflow has no registry credentials or publishing step.
+
+In each extracted directory run `sha256sum -c SHA256SUMS` and check the revision and platform in `build.txt` against the reviewed commit and runner. The checksums detect transfer errors. Confirm the source of each artifact independently in the authenticated workflow run. Review the CycloneDX inventory and applicable redistribution notices before distributing binaries. Keep the image ID separate from the registry manifest digest, which is only available after staging in a registry.
+
+For local rehearsal, run `bash tools/candidate.sh multimin-test-app /absolute/new/directory` from the clean checkout used to build and test the image. Use a disposable Docker host to load the archive with `docker load -i image.tar.gz`. Check the loaded ID against `build.txt` before tagging it locally. Never overwrite an existing release tag.

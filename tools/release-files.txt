@@ -12,6 +12,8 @@ backup.py
 certificates.py
 compose.proxy.yaml
 compose.yaml
+docs/beta.md
+docs/components.md
 docs/guide.md
 docs/images/activity.png
 docs/images/certificates.png
@@ -63,5 +65,6 @@ tests/lab/packages.sh
 tests/lab/run.py
 tests/runtime.py
 tests/verify.sh
+tools/candidate.sh
 tools/export.py
 tools/release-files.txt

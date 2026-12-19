@@ -1,5 +1,6 @@
 """Run from the repository root after bash tests/lab/build.sh."""
 import json
+import sys
 from pathlib import Path
 import secrets
 import subprocess
@@ -67,7 +68,12 @@ def install(hosts, indexes):
         picks={h['id']: picks for h, picks in zip(hosts, indexes, strict=True)})
 
 
-docker('build', '-t', 'multimin-test-app', '.')
+if len(sys.argv)>2:
+    raise SystemExit('Usage: python3 tests/lab/run.py [local-image]')
+image = sys.argv[1] if len(sys.argv)==2 else 'multimin-test-app'
+if len(sys.argv)==1:
+    docker('build','-t',image,'.')
+image = docker('image','inspect','--format','{{.Id}}',image)
 docker('network', 'create', '--internal', network)
 try:
     pins = {}
@@ -103,7 +109,7 @@ try:
                              '-e','MONITOR=1','-e','PYTHONPATH=/app',
                              '-v',str(Path('tests/lab/boot_fixture.py').resolve())+':/boot_fixture.py:ro',
                              '-e','GUNICORN_CMD_ARGS=--config=/boot_fixture.py',
-                             'multimin-test-app'))
+                             image))
     time.sleep(2)
     def feature(route, data):
         raw = docker('exec','-i',network,'python','-c',
