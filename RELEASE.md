@@ -20,7 +20,7 @@ bash tests/lab/build.sh
 python3 tests/lab/run.py
 ```
 
-The first script builds the image, tests it with networking disabled and checks the final system and Python packages and secrets with Trivy. High and critical findings fail the check. A separate isolated runtime check runs the packaged backup CLI and the production Gunicorn command with a due scan against a synthetic offline target. Confirm the proxy override removes host ports. Run the pre-stop check in README.md before replacing a running deployment. The browser runner downloads locked dependencies before starting an isolated synthetic login fixture. The lab downloads the Webmin package and checks its hash. It installs only fixture packages, simulates reboot and checks certificate replacement, file permissions and rollback. The workflow has read-only repository permissions and no publishing step.
+The first script builds the image, tests it with networking disabled and checks the final system and Python packages and secrets with Trivy. High and critical findings fail the check. A separate isolated runtime check runs the packaged backup CLI and the production Gunicorn command with a due scan against a synthetic offline target. Confirm the proxy override removes host ports. Run the [pre-stop check](docs/guide.md#before-stopping-or-upgrading) before replacing a running deployment. The browser runner downloads locked dependencies before starting an isolated synthetic login fixture. The lab downloads the Webmin package and checks its hash. It installs only fixture packages, simulates reboot and checks certificate replacement, file permissions and rollback. The workflow has read-only repository permissions and no publishing step.
 
 ## Private candidate rehearsal
 

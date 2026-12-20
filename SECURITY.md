@@ -4,11 +4,11 @@ Multimin is an experimental, single-administrator tool for a private management 
 
 ## Supported versions
 
-There is no publicly supported release yet. During beta, security fixes will target the newest published beta only. Development snapshots may change without notice.
+The current supported beta is 0.1.0-beta.1. During beta, security fixes target the newest published beta only. Development snapshots may change without notice.
 
 ## Reporting a security issue
 
-For a private evaluation, contact the maintainer through the same private channel used to arrange the review. Once a public repository is available, use **Security → Report a vulnerability** in the official repository. If the private reporting option is unavailable, do not file a public issue with sensitive details.
+Use [Report a vulnerability](https://github.com/nib-101/Multimin/security/advisories/new) in the official GitHub repository. If the private reporting option is unavailable, do not file a public issue with sensitive details.
 
 Include the revision or version, deployment type, impact and a minimal example using disposable data. Exclude real server names, credentials, session cookies, recovery codes, certificates with private keys, backups and unredacted logs. Only test systems you control. Please coordinate disclosure privately while the issue is investigated and a fix is prepared.
 

@@ -1,7 +1,7 @@
 ![Multimin — One dashboard for your Webmin servers](docs/images/multimin.svg)
 
 <p align="center">
-  <strong>Experimental preview</strong> &nbsp; · &nbsp; Docker &nbsp; · &nbsp; AMD64 + ARM64 &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
+  <strong>Beta 0.1.0-beta.1</strong> &nbsp; · &nbsp; Docker &nbsp; · &nbsp; AMD64 + ARM64 &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
 <p align="center">
   <a href="#try-the-demo">Try the demo</a> &nbsp; · &nbsp; <a href="#connect-your-first-server">Installation</a> &nbsp; · &nbsp; <a href="docs/guide.md">Operator guide</a> &nbsp; · &nbsp; <a href="SECURITY.md">Security</a>
@@ -56,10 +56,16 @@ Search by server, package or version. Export a daily summary or a detailed CSV, 
 
 ## Try the demo
 
+[Compose starter](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.1/multimin-0.1.0-beta.1-install.zip) · [Source and license materials](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.1/multimin-0.1.0-beta.1-redistribution.zip) · [Docker Hub](https://hub.docker.com/r/nib101/multimin)
+
+**Prebuilt image** · Extract the Compose starter into a new folder, then run `docker compose --profile preview up -d demo` there. For a real installation, follow the included INSTALL.md.
+
+**Build from source**
+
 With Git, Docker and the Docker Compose plugin installed, run these commands on your computer. The demo uses simulated servers and requires no Webmin credentials.
 
 ```sh
-git clone https://github.com/nib-101/Multimin.git
+git clone --branch v0.1.0-beta.1 https://github.com/nib-101/Multimin.git
 cd Multimin
 docker compose --profile preview up -d --build demo
 ```
@@ -77,7 +83,7 @@ Start with a disposable Debian or Ubuntu machine using APT. Multimin uses Webmin
 > [!WARNING]
 > Treat saved Webmin credentials as root-equivalent. Keep the dashboard on a private management network. Use a trusted HTTPS proxy for LAN access and enable two-factor authentication. Never expose the dashboard directly to the internet.
 
-For a **new installation**, run from the cloned repository. If you already have data, follow the [migration guide](docs/guide.md#migration) instead.
+For a **new installation from source**, run from the cloned repository. If you downloaded the prebuilt Compose starter, use INSTALL.md instead. If you already have data, follow the [migration guide](docs/guide.md#migration) instead.
 
 ```sh
 mkdir -p certs

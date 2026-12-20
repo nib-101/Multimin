@@ -1,6 +1,6 @@
 # Multimin 0.1.0-beta.1
 
-*Draft for private evaluation*
+[Release downloads](https://github.com/nib-101/Multimin/releases/tag/v0.1.0-beta.1)
 
 I started Multimin because I kept signing into my Webmin servers one at a time to check for updates. I wanted one place to see what needed attention and choose what to install. I built it with a lot of help from AI coding tools, tried it on my own machines, and thought it might be useful to someone else who runs a small homelab.
 
