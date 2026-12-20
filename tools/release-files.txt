@@ -14,6 +14,7 @@ compose.proxy.yaml
 compose.yaml
 docs/beta.md
 docs/components.md
+docs/docker-hub.md
 docs/guide.md
 docs/images/activity.png
 docs/images/certificates.png
@@ -63,6 +64,7 @@ tests/lab/boot_fixture.py
 tests/lab/build.sh
 tests/lab/packages.sh
 tests/lab/run.py
+tests/quickstart.py
 tests/runtime.py
 tests/verify.sh
 tools/candidate.sh

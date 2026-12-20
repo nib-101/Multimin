@@ -27,6 +27,8 @@ jobs:
           persist-credentials: false
       - name: Check release file list
         run: python3 tools/export.py "$RUNNER_TEMP/candidate"
+      - name: Verify GitHub and Docker Hub quick start with the published image
+        run: python3 tests/quickstart.py
       - name: Build, run isolated tests and scan system and Python packages
         run: bash tests/verify.sh
       - name: Browser sign-in and two-factor checks

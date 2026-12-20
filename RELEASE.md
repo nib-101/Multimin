@@ -29,3 +29,7 @@ On the private repository's main branch, manually run **Verify Multimin** with *
 In each extracted directory run `sha256sum -c SHA256SUMS` and check the revision and platform in `build.txt` against the reviewed commit and runner. The checksums detect transfer errors. Confirm the source of each artifact independently in the authenticated workflow run. Review the CycloneDX inventory and applicable redistribution notices before distributing binaries. Keep the image ID separate from the registry manifest digest, which is only available after staging in a registry.
 
 For local rehearsal, run `bash tools/candidate.sh multimin-test-app /absolute/new/directory` from the clean checkout used to build and test the image. Use a disposable Docker host to load the archive with `docker load -i image.tar.gz`. Check the loaded ID against `build.txt` before tagging it locally. Never overwrite an existing release tag.
+
+## Published installation example
+
+Keep the installation sections in README.md and [the Docker Hub description](docs/docker-hub.md) in sync. Use a published tag that both architectures can pull. On a disposable Docker host with port 8787 available, run `python3 tests/quickstart.py`. This checks the public example separately from the candidate image, creates temporary admin credentials, signs in, recreates the container and signs in again. It removes the temporary project and its volumes. After publishing documentation, compare the live Docker Hub description with docs/docker-hub.md. CI checks the repository copies only.
