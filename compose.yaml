@@ -22,6 +22,7 @@ services:
       - credentials:/run/mm-secrets:ro
       - ./certs:/certs:ro
     environment:
+      MULTIMIN_BUILD: source
       PASSWORD_HASH_FILE: /run/mm-secrets/admin.hash
       MONITOR: "1"
       SECURE_COOKIES: ${SECURE_COOKIES:-0}
@@ -34,6 +35,18 @@ services:
       PUSHOVER_SOUND: ${PUSHOVER_SOUND:-}
       MULTIMIN_URL: ${MULTIMIN_URL:-}
       KEY_FILE: /run/mm-secrets/key
+  wizard:
+    <<: *runtime
+    profiles: [setup]
+    ports: ["127.0.0.1:8787:8080"]
+    entrypoint: ["python", "wizard.py"]
+    healthcheck:
+      disable: true
+    logging:
+      driver: none
+    volumes:
+      - storage:/data:ro
+      - credentials:/run/mm-secrets
   setup:
     <<: *runtime
     profiles: [setup]

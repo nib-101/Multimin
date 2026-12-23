@@ -12,3 +12,6 @@
 !rpc_limits.py
 !perimeter.py
 !backup.py
+
+!wizard.py
+!releases.py

@@ -68,7 +68,7 @@ async function openHistory(server=''){
  $('#logExport').onclick=()=>{
   const snapshot=matches.slice()
   show(`<h2>Export ${snapshot.length} events</h2>
-   <p>Summary includes daily counts by action and outcome. It excludes names, addresses, exact times, packages and event details.</p>
+   <p>The summary shows daily totals by action and result. It leaves out names, addresses, exact times and package details.</p>
    <button class="primary" id="exportSummary">Download summary CSV</button>
    <p>The full export includes server addresses, package versions and operational details. Keep this file private.</p>
    <button id="exportFull">Download full CSV</button>`)

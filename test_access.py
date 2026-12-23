@@ -111,6 +111,128 @@ class AccountTests(unittest.TestCase):
         app.sessions=access.Access(self.admin,self.cipher,self.path,True)
         self.assertEqual(self.login().status_code,200)
 
+    def remember(self):
+        self.admin.salt=b'1'*16
+        self.admin.digest=b'2'*32
+        self.secret=pyotp.random_base32()
+        self.sessions.persist(dict(secret=self.secret,last=-1,recovery=[]))
+        self.login(code=pyotp.TOTP(self.secret).now())
+        self.assertEqual(self.post('/account/policy',idle=240,hours=24,days=7).status_code,204)
+        self.post('/account/logout')
+        with patch('access.time.time',return_value=1800000000):
+            response=self.post('/account/login',password='test-password',remember=True,
+                               code=pyotp.TOTP(self.secret).at(1800000000))
+        self.assertEqual(response.status_code,200)
+        return response
+
+    def restart(self):
+        app.sessions=access.Access(self.admin,self.cipher,self.path,True)
+        self.sessions=app.sessions
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_remembered_device_rotation(self,clock):
+        response=self.remember()
+        clock.return_value=1800000001
+        cookie=self.client.get_cookie(access.DEVICE_COOKIE)
+        self.assertTrue(cookie.secure and cookie.http_only)
+        self.assertEqual(cookie.same_site,'Strict')
+        self.assertIn('Max-Age=604800',str(response.headers))
+        self.assertNotIn(cookie.value,self.sessions.device_path.read_text())
+        self.restart()
+        self.assertEqual(self.post('/account/status').status_code,401)
+        self.assertTrue(self.post('/account/options').json['known'])
+        self.assertTrue(self.post('/account/resume').json['ok'])
+        self.assertNotEqual(cookie.value,self.client.get_cookie(access.DEVICE_COOKIE).value)
+        other=app.app.test_client()
+        other.set_cookie(access.DEVICE_COOKIE,cookie.value)
+        self.assertFalse(self.post('/account/resume',other).json['ok'])
+        status=self.post('/account/status').json
+        self.assertEqual(status['policy'],dict(idle=240,hours=24,days=7))
+        self.assertTrue(status['devices'][0]['current'])
+        self.assertNotIn('digest',status['devices'][0])
+        for path in ('/action','/account/policy','/account/revoke','/renew/lab','/reboot/confirm'):
+            r=self.post(path,op='install')
+            self.assertEqual(r.headers.get('X-Multimin-Verify'),'1',path)
+        clock.return_value+=30
+        self.assertEqual(self.post('/account/verify',password='test-password',
+                          code=pyotp.TOTP(self.secret).now()).status_code,200)
+        self.assertEqual(self.post('/account/revoke',id=status['devices'][0]['id']).status_code,204)
+        self.assertEqual(self.post('/account/status').status_code,401)
+        self.restart()
+        self.assertFalse(self.post('/account/resume').json['ok'])
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_device_deadline_and_password_change(self,clock):
+        self.remember()
+        clock.return_value=1800000000+604799
+        self.restart()
+        self.assertIn('Max-Age=1',str(self.post('/account/resume').headers))
+        clock.return_value+=1
+        self.assertEqual(self.post('/account/status').status_code,401)
+        self.assertFalse(self.post('/account/resume').json['ok'])
+        clock.return_value=1800000001
+        self.admin.digest=b'3'*32
+        self.restart()
+        self.assertFalse(self.post('/account/resume').json['ok'])
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_signout_forgets_device(self,clock):
+        self.remember()
+        clock.return_value=1800000001
+        raw=self.client.get_cookie(access.DEVICE_COOKIE).value
+        self.assertEqual(self.post('/account/logout-all').status_code,204)
+        self.restart()
+        self.client.set_cookie(access.DEVICE_COOKIE,raw)
+        self.assertFalse(self.post('/account/resume').json['ok'])
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_disable_factor_forgets_browser(self,clock):
+        self.remember()
+        clock.return_value=1800000030
+        raw=self.client.get_cookie(access.DEVICE_COOKIE).value
+        self.assertEqual(self.post('/account/disable',password='test-password',
+                          code=pyotp.TOTP(self.secret).now()).status_code,200)
+        self.restart()
+        self.client.set_cookie(access.DEVICE_COOKIE,raw)
+        self.assertFalse(self.post('/account/resume').json['ok'])
+        self.assertEqual(self.sessions.policy['days'],0)
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_change_duration_forgets_devices_without_extending_verification(self,clock):
+        self.remember()
+        clock.return_value=1800000010
+        session=next(iter(self.sessions.sessions.values()))
+        verified=session['verified']
+        self.assertEqual(self.post('/account/policy',idle=60,hours=12,days=1).status_code,200)
+        self.assertEqual(self.post('/account/status').json['devices'],[])
+        self.assertEqual(next(iter(self.sessions.sessions.values()))['verified'],verified)
+        self.assertIsNone(self.client.get_cookie(access.DEVICE_COOKIE))
+
+    @patch('access.time.time',return_value=1799999970)
+    def test_http_and_recovery_cannot_remember(self,clock):
+        self.remember()
+        clock.return_value=1800000001
+        self.assertEqual(self.client.post('/account/options',headers=self.headers,
+                         base_url='http://localhost').json['days'],0)
+        self.post('/account/logout')
+        recovery='AAAA-BBBB-CCCC-DDDD-EEEE'
+        self.sessions.persist(dict(self.sessions.factor,recovery=[access.recovery_hash(recovery)]))
+        self.assertEqual(self.post('/account/login',password='test-password',
+                         remember=True,code=recovery).status_code,400)
+        self.assertEqual(self.login(code=recovery).status_code,200)
+        self.assertIsNone(self.client.get_cookie(access.DEVICE_COOKIE))
+
+    def test_policy_limits(self):
+        self.login()
+        for values in [(0,12,0),(240,48,0),(30,12,7),(30,12,True),(30,12,365)]:
+            self.assertEqual(self.post('/account/policy',**dict(zip(('idle','hours','days'),values))).status_code,400)
+        self.assertEqual(self.post('/account/policy',idle=240,hours=24,days=0).status_code,204)
+        session=next(iter(self.sessions.sessions.values()))
+        session['last']-=14399
+        self.assertEqual(self.post('/account/touch').status_code,204)
+        session['start']-=86400
+        self.assertEqual(self.post('/account/status').status_code,401)
+
     def trust(self):
         self.login()
         info=self.post('/certificate/lab').json

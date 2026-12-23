@@ -4,9 +4,7 @@ import http.cookiejar
 import json
 import os
 from pathlib import Path
-import pty
 import secrets
-import select
 import subprocess
 import tempfile
 import time
@@ -22,28 +20,30 @@ def installation(filename):
 
 
 def provision(folder, env, password):
-    master, slave = pty.openpty()
-    try:
-        with subprocess.Popen(['docker', 'compose', 'run', '--rm', 'setup'],
-                              cwd=folder, env=env, stdin=slave, stdout=slave, stderr=slave) as proc:
+    with tempfile.TemporaryFile() as link:
+        with subprocess.Popen(['docker','compose','run','--rm','--service-ports','-T','wizard'],
+                              cwd=folder,env=env,stdout=link) as proc:
             try:
-                for prompt in (b'15 characters): ', b'Repeat password: '):
-                    output = b''
-                    deadline = time.monotonic() + 60
-                    while prompt not in output:
-                        if proc.poll() is not None or time.monotonic() > deadline:
-                            raise RuntimeError('Missing setup prompt')
-                        if select.select([master], [], [], 0.5)[0]:
-                            output += os.read(master, 4096)
-                    os.write(master, (password + '\n').encode())
+                for _ in range(300):
+                    lines = os.pread(link.fileno(),4096,0).decode().splitlines()
+                    token = next((x.split('#')[1] for x in lines if x.startswith(URL+'/#')),None)
+                    if token:
+                        break
+                    if proc.poll() is not None:
+                        raise RuntimeError('Wizard exited early')
+                    time.sleep(.2)
+                else:
+                    raise RuntimeError('Missing wizard link')
+                headers = {'Content-Type':'application/json','Origin':URL,'X-Setup':token}
+                body = json.dumps(dict(password=password,repeat=password)).encode()
+                client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with client.open(urllib.request.Request(URL+'/setup',body,headers),timeout=10) as response:
+                    assert response.status==204
                 if proc.wait(timeout=30):
-                    raise RuntimeError('Credential setup failed')
+                    raise RuntimeError('Wizard failed')
             finally:
                 if proc.poll() is None:
                     proc.kill()
-    finally:
-        os.close(master)
-        os.close(slave)
 
 
 def check_login(password):
@@ -73,7 +73,7 @@ def verify(folder):
     if example != installation('docs/docker-hub.md'):
         raise RuntimeError('GitHub and Docker Hub instructions differ')
     commands = example.split('```sh\n', 1)[1].split('```')[0].splitlines()
-    if commands != ['mkdir -p certs', 'docker compose run --rm setup', 'docker compose up -d multimin']:
+    if commands != ['mkdir -p certs', 'docker compose run --rm --service-ports wizard && docker compose up -d multimin']:
         raise RuntimeError('Update the test to match the startup commands')
     (folder / 'compose.yaml').write_text(example.split('```yaml\n', 1)[1].split('```')[0])
     (folder / 'certs').mkdir()

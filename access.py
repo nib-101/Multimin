@@ -3,6 +3,7 @@ from collections import deque
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import threading
 import time
@@ -12,10 +13,19 @@ import segno
 from flask import g, abort, request, make_response
 from werkzeug.exceptions import TooManyRequests
 
+import perimeter
 import private_store
 
 IDLE = 30*60
 LIFETIME = 12*3600
+DEVICE_COOKIE = '__Host-multimin-device'
+OPTIONS = {'idle': (15,30,60,240,480), 'hours': (8,12,24,168), 'days': (0,1,7,30)}
+
+
+def valid_policy(policy):
+    return (isinstance(policy,dict) and policy.keys()==OPTIONS.keys() and
+            all(type(policy[k]) is int and policy[k] in choices for k,choices in OPTIONS.items()))
+
 
 
 def recovery_hash(value):
@@ -52,14 +62,111 @@ class Access:
             if self.factor is not None and not self.factor.get('secret'):
                 raise RuntimeError('Invalid authentication configuration')
 
+        # Local to this installation. Never restore remembered access from a fleet backup.
+        self.device_path = path.with_name('sessions.json')
+        saved = private_store.read_json(self.device_path,missing)
+        self.devices = {}
+        self.policy = dict(idle=int(os.getenv('SESSION_IDLE_MINUTES',IDLE//60)),
+                           hours=int(os.getenv('SESSION_MAX_HOURS',LIFETIME//3600)),
+                           days=int(os.getenv('REMEMBER_DAYS','0')))
+        if saved is not missing:
+            state = json.loads(cipher.decrypt(saved['sessions'].encode()))
+            self.policy = state['policy']
+            self.devices = state['devices']
+            if self.devices and (not self.secure or not self.factor or not self.policy['days']
+                                 or state['binding']!=self.binding()):
+                self.save_devices({})
+
+        if not valid_policy(self.policy):
+            raise RuntimeError('Invalid session policy')
+
+    def binding(self):
+        # A new password verifier or second factor invalidates previously issued cookies.
+        return hashlib.sha256(self.admin.salt+self.admin.digest+self.factor['secret'].encode()).hexdigest()
+
+    def can_remember(self):
+        # perimeter.check has already verified the proxy and forwarded protocol.
+        return bool(self.secure and (request.is_secure or perimeter.origin)
+                    and self.factor and self.policy['days'])
+
+    def save_devices(self, devices, policy=None):
+        policy = policy or self.policy
+        data = dict(policy=policy,devices=devices,binding=self.binding() if devices else None)
+        blob = self.cipher.encrypt(json.dumps(data).encode()).decode()
+        private_store.write_private(self.device_path,json.dumps(dict(sessions=blob)))
+        self.devices, self.policy = devices, policy
+        for token,s in list(self.sessions.items()):
+            if s.get('device') and s['device'] not in devices:
+                del self.sessions[token]
+
+    def live_devices(self):
+        now = time.time()
+        return {k:d for k,d in self.devices.items() if d['created']<=now<d['expires']}
+
+    def device_id(self):
+        raw = request.cookies.get(DEVICE_COOKIE)
+        if raw and self.can_remember():
+            digest = hashlib.sha256(raw.encode()).hexdigest()
+            for key,item in self.live_devices().items():
+                if hmac.compare_digest(digest,item['digest']):
+                    return key
+
+    def remember(self, devices, key, item, resumed):
+        now = int(time.time())
+        raw = secrets.token_urlsafe(32)
+        devices[key] = dict(item,last=now,digest=hashlib.sha256(raw.encode()).hexdigest())
+        self.save_devices(devices)
+        response = self.issue(dict(ok=True),device=key,resumed=resumed)
+        response.set_cookie(DEVICE_COOKIE,raw,max_age=max(0,item['expires']-now),path='/',
+                            secure=True,httponly=True,samesite='Strict')
+        return response
+
+    def resume(self):
+        with self.lock:
+            if self.current() is not None:
+                return dict(ok=True)
+            key = self.device_id()
+            devices = self.live_devices()
+            if key not in devices:
+                return dict(ok=False)
+            # Rotate under the same lock as validation, without extending the deadline.
+            return self.remember(devices,key,devices[key],True)
+
+    def login(self, data):
+        devices = self.live_devices()
+        old = self.device_id()
+        if old:
+            devices.pop(old,None)
+        if data.get('remember') is True and self.can_remember():
+            if len(devices)>=16:
+                del devices[min(devices,key=lambda k:devices[k]['last'])]
+            now = int(time.time())
+            ua = request.user_agent.string
+            label = next((s for s in ('iPhone','iPad','Android','Macintosh','Windows','Linux')
+                          if s in ua),'Browser')
+            item = dict(label=label,created=now,expires=now+86400*self.policy['days'])
+            return self.remember(devices,secrets.token_hex(12),item,False)
+        if old:
+            self.save_devices(devices)
+        response = self.issue(dict(ok=True))
+        if old:
+            self.forget_cookie(response)
+        return response
+
+    def forget_cookie(self,response):
+        response.delete_cookie(DEVICE_COOKIE,path='/',secure=True,httponly=True,samesite='Strict')
+
     def persist(self, factor):
         blob = self.cipher.encrypt(json.dumps(factor).encode()).decode()
         private_store.write_private(self.path,json.dumps(dict(encrypted=blob)))
         self.factor = factor
 
     def prune(self, now):
+        devices = self.live_devices()
         for key,session in list(self.sessions.items()):
-            if now-session['last']>=IDLE or now-session['start']>=LIFETIME:
+            if (now-session['last']>=self.policy['idle']*60 or
+                    now-session['start']>=self.policy['hours']*3600 or
+                    (session.get('device') and session['device'] not in devices)):
                 del self.sessions[key]
             elif session.get('pending',(now+1,))[0]<=now:
                 session.pop('pending',None)
@@ -69,7 +176,7 @@ class Access:
             self.prune(time.monotonic())
             return self.sessions.get(request.cookies.get(self.cookie))
 
-    def issue(self, payload, previous=None):
+    def issue(self, payload, previous=None, *, device=None, resumed=False, preserve=False):
         now = time.monotonic()
         self.prune(now)
         self.sessions.pop(request.cookies.get(self.cookie),None)
@@ -77,7 +184,10 @@ class Access:
             self.sessions.pop(next(iter(self.sessions)))
         token = secrets.token_urlsafe(32)
         session = previous or dict(start=now,inspections={})
-        session.update(last=now,verified=now)
+        if not preserve:
+            session.update(last=now,verified=float('-inf') if resumed else now)
+        if device:
+            session['device'] = device
         self.sessions[token] = session
         response = make_response(payload)
         response.set_cookie(self.cookie,token,httponly=True,secure=self.secure,samesite='Strict',path='/')
@@ -110,6 +220,12 @@ class Access:
         return False
 
     def handle(self, op):
+        if op=='options':
+            with self.lock:
+                return dict(days=self.policy['days'] if self.can_remember() else 0,
+                            known=bool(self.device_id()),active=bool(self.current()))
+        if op=='resume':
+            return self.resume()
         if op not in ('login','enroll','enable','disable','verify'):
             with self.lock:
                 return self.session_action(op)
@@ -139,7 +255,7 @@ class Access:
                     abort(401)
                 if not valid:
                     return self.failed(failures,'Sign-in failed. Check your credentials.')
-                return self.complete(op,session,code.strip(),failures)
+                return self.complete(op,session,code.strip(),failures,data)
         finally:
             gate.release()
 
@@ -147,24 +263,61 @@ class Access:
         session = self.current()
         if op!='login' and session is None:
             abort(401)
+        https = self.secure and bool(request.is_secure or perimeter.origin)
         if op=='status':
-            return dict(enabled=bool(self.factor),sessions=len(self.sessions),
+            devices = [dict(id=k,current=k==session.get('device'),
+                            **{field:d[field] for field in ('label','created','last','expires')})
+                       for k,d in self.live_devices().items()]
+            return dict(enabled=bool(self.factor),sessions=len(self.sessions),policy=self.policy,
+                        secure=https,devices=devices,
                         remaining=len(self.factor['recovery']) if self.factor else 0,
-                        expires=int(min(session['start']+LIFETIME,session['last']+IDLE)-time.monotonic()))
+                        expires=int(min(session['start']+self.policy['hours']*3600,
+                                        session['last']+self.policy['idle']*60)-time.monotonic()))
+        if op=='policy':
+            policy=request.get_json()
+            if not valid_policy(policy) or (policy['days'] and not (https and self.factor)):
+                abort(400)
+            changed = policy['days']!=self.policy['days']
+            self.save_devices({} if changed else self.live_devices(),policy)
+            response=make_response('',204)
+            if changed:
+                if session.pop('device',None):
+                    response=self.issue(dict(ok=True),session,preserve=True)
+                self.forget_cookie(response)
+            return response
+        if op=='revoke':
+            key=request.get_json().get('id')
+            devices=self.live_devices()
+            if not isinstance(key,str) or key not in devices:
+                abort(400)
+            del devices[key]
+            self.save_devices(devices)
+            response=make_response('',204)
+            if key==session.get('device'):
+                self.forget_cookie(response)
+                response.delete_cookie(self.cookie,path='/',secure=self.secure,httponly=True,samesite='Strict')
+            return response
         if op=='touch':
             session['last'] = time.monotonic()
             return '',204
         if op in ('logout','logout-all'):
             if op=='logout-all':
+                if self.devices:
+                    self.save_devices({})
                 self.sessions.clear()
             else:
-                del self.sessions[request.cookies[self.cookie]]
+                key=session.get('device') or self.device_id()
+                if key:
+                    self.save_devices({k:d for k,d in self.live_devices().items() if k!=key})
+                self.sessions.pop(request.cookies[self.cookie],None)
             response = make_response('',204)
             response.delete_cookie(self.cookie,path='/',secure=self.secure,httponly=True,samesite='Strict')
+            if self.secure:
+                self.forget_cookie(response)
             return response
         abort(404)
 
-    def complete(self, op, session, code, failures):
+    def complete(self, op, session, code, failures, data):
         if op=='enable':
             if self.factor is not None:
                 abort(409)
@@ -186,6 +339,8 @@ class Access:
             uri = pyotp.TOTP(secret).provisioning_uri('admin',issuer_name='Multimin')
             matrix = segno.make_qr(uri).matrix
             return dict(secret=secret,qr=[''.join(map(str,row)) for row in matrix])
+        if op=='login' and data.get('remember') is True and self.can_remember() and len(code)!=6:
+            return self.failed(failures,'Use an authenticator code to remember this browser.')
         if self.factor and not self.verify_factor(code):
             return self.failed(failures,'Sign-in failed. Check your credentials.')
         if op=='verify':
@@ -193,6 +348,12 @@ class Access:
         if op=='disable':
             if not self.factor:
                 abort(409)
+            if self.devices or self.policy['days']:
+                self.save_devices({},dict(self.policy,days=0))
             self.persist(None)
             self.sessions.clear()
-        return self.issue(dict(ok=True))
+            response = self.issue(dict(ok=True))
+            if self.secure:
+                self.forget_cookie(response)
+            return response
+        return self.login(data)

@@ -23,7 +23,7 @@ function editLabels(h){
  <form id="organize"><div class="labelFields">
  <label>Groups<input name="groups" placeholder="Home, Production"></label>
  <label>Tags<input name="tags" placeholder="DNS, Backup"></label></div>
- <small>Separate groups and tags with commas.</small>
+ <small>Use groups for location or purpose and tags for labels. Separate each list with commas.</small><p>Pick services or Docker containers to track on the Monitoring tab. You can set up alerts in Settings.</p>
  <div class="switcher"><button type="button" data-kind="services"></button>
  <button type="button" data-kind="containers"></button></div>
  <input type="search" id="findMonitor" aria-label="Search monitors">
@@ -112,7 +112,7 @@ function fleetActions(targets,ready){
  $('#restart').onclick=()=>reviewReboot(explicit)
 }
 function comparePackages(list){
- show(`<h2>Compare installed versions</h2><p>${list.length} servers · Enter an exact APT package name.</p>
+ show(`<h2>Compare installed versions</h2><p>${list.length} servers · Enter the full package name, such as openssh-server.</p>
  <form id="comparison"><input name="package" aria-label="Package name" placeholder="openssl" required><button class="primary">Compare</button></form><div id="matrix"></div>`)
  const f=$('#comparison'), matrix=$('#matrix')
  f.onsubmit=async e=>{

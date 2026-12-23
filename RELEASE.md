@@ -9,6 +9,12 @@ Keep work private until the maintainer has reviewed the exact candidate and appr
 5. Configure private vulnerability reporting and notifications in the destination repository and verify the reporting path before announcing the beta. Check that the supported versions in SECURITY.md match the release. If no private path exists, defer the announcement.
 6. Publish only the reviewed files and tested images after explicit approval. Keep release tags immutable and document rollback. Never use production data for screenshots or examples.
 
+## Version and setup checks
+
+- Match `releases.VERSION` to the release tag without the leading v. Keep the Docker image build label and use `MULTIMIN_BUILD=source` or `private` for locally built deployments.
+- Include the loopback-only wizard service in the matching Compose starter. Preserve writable credentials only on the temporary setup service. Update the published quick start, starter instructions and README test together once the matching image is available.
+- Run `bash tests/browser/wizard.sh multimin-test-app` on a disposable Linux Docker host with port 8787 free. It creates and removes a unique temporary Compose project.
+
 ## Local verification
 
 Run from the repository root on a disposable Linux Docker host with the Compose plugin, Python 3, Bash and curl.

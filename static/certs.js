@@ -100,10 +100,10 @@ async function openCertificate(h){
    ${pinned&&!expired&&!h.expected?'<strong>Trusted SHA-256</strong><p class="digest">'+escapeHTML(c.pin)+'</p>':''}
    ${h.renewalError?'<p class="warning">'+escapeHTML(h.renewalError)+'</p>':''}
    ${h.backup?'<p>Backup on server<br>'+escapeHTML(h.backup)+'</p>':''}
-   ${h.expected?'<p>Activation unverified. Verify the replacement or rollback from the server console before restoring trust.</p>':''}
-   ${expired?'<p>Expired certificates cannot be used for update checks. Renew in Webmin or verify independently for one-time recovery.</p>':''}
+   ${h.expected?'<p>We couldn’t confirm which certificate is active. Check the server console before trusting the replacement or restoring the previous certificate.</p>':''}
+   ${expired?'<p>Update checks are paused because this certificate expired. Renew it in Webmin or verify its fingerprint on the server to use recovery here.</p>':''}
    ${renew&&due?'<button class="primary" id="prepare">'+(expired?'Review recovery':'Review renewal')+'</button>':''}
-   ${c.validity==='valid'&&(h.expected||(!pinned&&(c.selfSigned||h.status==='TLS error'||h.pin)))?`<p>Compare the fingerprint over a trusted connection. Trust replaces hostname and issuer checks for this server.</p><button class="${renew&&due?'':'primary'}" id="trust">Review certificate trust</button>`:''}
+   ${c.validity==='valid'&&(h.expected||(!pinned&&(c.selfSigned||h.status==='TLS error'||h.pin)))?`<p>Check the fingerprint on the server first. If you trust it, Multimin will require this exact certificate instead of checking its issuer and server name.</p><button class="${renew&&due?'':'primary'}" id="trust">Review certificate trust</button>`:''}
    ${renew&&!due?'<details><summary>Advanced options</summary><button id="prepare">Review early renewal</button></details>':''}
    <button id="reloadCert">Reload certificate</button>`
   if($('#trust'))$('#trust').onclick=()=>confirmTrust(h,c)

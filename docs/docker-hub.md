@@ -2,7 +2,7 @@
 
 I kept signing in to my Webmin servers one at a time just to see what needed updating. I built Multimin with help from AI coding tools for my own homelab. If you have a few servers of your own, I hope it saves you some time too.
 
-**Experimental beta 0.1.0-beta.1 · Linux AMD64 and ARM64**
+**Experimental beta 0.1.0-beta.2 · Linux AMD64 and ARM64**
 
 Check APT updates across servers, install selected packages and review what changed. Monitor services, Docker containers and certificate expiry. Practice recovering an expired Webmin certificate in the demo before trying it on a server.
 
@@ -14,7 +14,7 @@ Run the following command, then open [Multimin on this computer](http://127.0.0.
 docker run --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --pids-limit 128 \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
-  -e DEMO=1 -p 127.0.0.1:8788:8080 nib101/multimin:0.1.0-beta.1
+  -e DEMO=1 -p 127.0.0.1:8788:8080 nib101/multimin:0.1.0-beta.2
 ```
 
 Try installing a package on Atlas. In Certificates, inspect Orion to practice expired certificate recovery with a sample fingerprint. Review both operations in Activity. Press Ctrl+C to stop. Starting again resets the demo.
@@ -25,13 +25,23 @@ The demo uses fictional servers and has no login. Keep it on loopback.
 
 ### Quick start with Docker Compose
 
-For a **new installation**, create an empty folder named `multimin` and save the following as `compose.yaml` inside it. Use Docker with the Compose plugin on AMD64 or ARM64. Already running Multimin? See [migration](https://github.com/nib-101/Multimin/blob/main/docs/guide.md#migration) first.
+**Upgrading from beta.1?** [Back up and wait for jobs to finish](https://github.com/nib-101/Multimin/blob/main/docs/guide.md#before-stopping-or-upgrading). Keep your existing folder, volumes and settings. Change the image tag in your Compose file to `nib101/multimin:0.1.0-beta.2` and run `docker compose pull multimin && docker compose up -d multimin`. Skip the wizard.
 
-**Keep Multimin private.** This single-admin dashboard stores credentials that can grant root access. The example only listens on the Docker host’s loopback interface. Never expose it directly to the internet.
+For a new installation, you’ll need Docker with the Compose plugin on AMD64 or ARM64. Choose one way to get started.
+
+- **Prefer a download?** Extract the [starter ZIP](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.2/multimin-0.1.0-beta.2-install.zip) into a new folder and follow `INSTALL.md`. It includes backup and restore tools.
+- **Prefer to copy and paste?** Follow the three steps below.
+
+**Keep Multimin private.** It saves Webmin logins that can give full control of your servers. These steps allow access only from the Docker host or through an SSH tunnel. Never expose Multimin directly to the internet.
+
+**1. Create a folder** called `multimin` and open it in your terminal.
+
+<details>
+<summary><strong>2. Copy this configuration into a file named compose.yaml in that folder</strong></summary>
 
 ```yaml
 x-runtime: &runtime
-  image: nib101/multimin:0.1.0-beta.1
+  image: nib101/multimin:0.1.0-beta.2
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -60,11 +70,15 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       TRUSTED_PROXY: ${TRUSTED_PROXY:-}
       KEY_FILE: /run/mm-secrets/key
-  setup:
+  wizard:
     <<: *runtime
     profiles: [setup]
-    network_mode: none
-    entrypoint: ["python", "setup_credentials.py"]
+    ports: ["127.0.0.1:8787:8080"]
+    entrypoint: ["python", "wizard.py"]
+    healthcheck:
+      disable: true
+    logging:
+      driver: none
     volumes:
       - storage:/data:ro
       - credentials:/run/mm-secrets
@@ -73,23 +87,35 @@ volumes:
   credentials:
 ```
 
-Run these commands in that folder. Setup asks you to choose an admin password of at least 15 characters and generates an encryption key. Run setup only once.
+</details>
+
+**3. Run the setup wizard** from that folder. Leave the terminal open while you create your account.
 
 ```sh
 mkdir -p certs
-docker compose run --rm setup
-docker compose up -d multimin
+docker compose run --rm --service-ports wizard && docker compose up -d multimin
 ```
 
-Open [Multimin](http://127.0.0.1:8787) on the Docker host. Sign in as `admin` with your new password and enable two-factor authentication under **Settings → Account security**.
+Open the **private link** printed in the terminal within 15 minutes. Keep it secret. Choose a password of at least 15 characters and save it in your password manager. After the dashboard starts, sign in as `admin` in the same tab. The wizard offers two-factor authentication, alerts, themes and your first Webmin connection.
 
-**Running Docker on another machine?** From your computer, run `ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 user@docker-host` with your SSH username and host. Leave the tunnel open and use the same link.
+<details>
+<summary>Running Docker on another computer?</summary>
+
+On your own computer, replace `user@docker-host` with your SSH login and the address of the machine running Docker.
+
+```sh
+ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 user@docker-host
+```
+
+Leave that terminal open and use the full private link printed by the wizard. On future visits, open [Multimin](http://127.0.0.1:8787). Press Ctrl+C when you’re done.
+
+</details>
 
 The `storage` and `credentials` volumes keep your data and keys across restarts. Keep the same folder and Compose project name. **Never run `docker compose down -v` on your installation.** It deletes both volumes.
 
 ### Complete installation package
 
-The [Compose starter ZIP](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.1/multimin-0.1.0-beta.1-install.zip) includes the demo, backup and restore services, and INSTALL.md. For a fresh install, extract it and follow INSTALL.md. If you used the quick start, replace only `compose.yaml` in the same folder with the matching starter file to add those services. Skip setup and verify a backup before relying on Multimin.
+To add backup and restore tools to the copy-and-paste installation, replace only `compose.yaml` with the matching file from the starter ZIP. Stay in the same folder, skip setup and verify your first backup.
 
 ### Advanced configuration
 
@@ -101,4 +127,4 @@ Start with a disposable Debian or Ubuntu machine and [connect your first Webmin 
 
 Two AI-assisted reviews and automated checks have helped me improve Multimin. It has not undergone an independent human security review. This is an independent project with no affiliation with Webmin.
 
-Third-party notices are under `/usr/share/doc/multimin` in the image. [Download the corresponding source and third-party notices](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.1/multimin-0.1.0-beta.1-redistribution.zip).
+Third-party notices are under `/usr/share/doc/multimin` in the image. [Download the corresponding source and third-party notices](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.2/multimin-0.1.0-beta.2-redistribution.zip).

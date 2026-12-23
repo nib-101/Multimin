@@ -14,7 +14,7 @@ function reboot(h){
 }
 function theme(){
  document.documentElement.classList.toggle('light',localStorage.light==='yes')
- $('#mode').textContent=localStorage.light==='yes'?'☾':'☼'
+ $('#mode').title=localStorage.light==='yes'?'Switch to dark mode':'Switch to light mode'
  $('#palette').selectedIndex=Number(localStorage.palette||0)
  document.documentElement.dataset.theme=$('#palette').value
 
@@ -47,7 +47,7 @@ function render(){
  $('#review').textContent=(selected.size?'Review selected':'Review updates')+' ('+ready.length+') →'
  $('#review').onclick=()=>review(ready)
  $('#all').checked=visible.length>0&&visible.every(h=>selected.has(h.id))
- $('#servers').innerHTML=visible.map(h=>`<tr><td><input type="checkbox" aria-label="Select server" ${selected.has(h.id)?'checked':''}></td><td><i>▤</i>${escapeHTML(h.name)}<small>${escapeHTML(h.address)}</small>${labelText(h)}</td><td><em class="${offline(h)?'attention':current(h)?'ok':''}">●　${escapeHTML(displayStatus(h))}</em>${certWarning(h)}${reboot(h)}</td><td>${eligible(h)?h.packages.length:current(h)?0:'—'}</td><td><small>${time(offline(h)?h.link.checked:h.timestamp)}</small></td><td><button>Details ›</button></td></tr>`).join('')||'<tr><td colspan="6">No servers to display</td></tr>'
+ $('#servers').innerHTML=visible.map(h=>`<tr><td><input type="checkbox" aria-label="Select server" ${selected.has(h.id)?'checked':''}></td><td><i>▤</i>${escapeHTML(h.name)}<small>${escapeHTML(h.address)}</small>${labelText(h)}</td><td><em class="${offline(h)?'attention':current(h)?'ok':''}">●　${escapeHTML(displayStatus(h))}</em>${certWarning(h)}${reboot(h)}</td><td>${eligible(h)?h.packages.length:current(h)?0:'—'}</td><td><small>${time(offline(h)?h.link.checked:h.timestamp)}</small></td><td><button>Details ›</button></td></tr>`).join('')||'<tr><td colspan="6">'+(hosts.length?'No matches. Try a different search or filter.':'Choose Add server to check your first Webmin server for updates.')+'</td></tr>'
  document.querySelectorAll('#servers tr').forEach((row,i)=>{
   const h=visible[i]
   if(!h)return
@@ -60,7 +60,12 @@ $('#all').onchange=e=>{visible.forEach(h=>select(h,e.target.checked));render()}
 $('#query').oninput=()=>{selected.clear();render()}
 function show(html){content.innerHTML=html;dialog.showModal()}
 $('#closeBtn').onclick=()=>dialog.close()
-dialog.onclose=()=>{if(!dialog.open)content.replaceChildren()}
+dialog.onclose=()=>{
+ if(dialog.open)return
+ const finish=content.querySelector('#tourDone, #addWebmin[data-tour]')
+ content.replaceChildren()
+ if(finish)finishTour()
+}
 $('#fleet').onclick=()=>{switchPage('fleet');$('#query').value='';selected.clear();render()}
 $("#historyBtn").onclick=()=>openHistory()
 function review(list,details=false,securityOnly=false){
@@ -77,7 +82,7 @@ function review(list,details=false,securityOnly=false){
  show('<h2>'+(details?'Server details':securityOnly?'Security updates':'Review updates')+'</h2>'+
   (securityOnly?'<p>Only updates flagged by Webmin as security updates are shown. APT may also change dependencies.</p>':'')+
   (can?'<label class="bulk"><input type="checkbox" id="every"> Select all updates</label>':'')+
-  groups+(can?`<p>${demo?'Simulated only.':'APT selects versions at install time and may update dependencies or restart services. Reboot status reflects the last check. Requirements can change after installation. Multimin won’t request one.'}</p>
+  groups+(can?`<p>${demo?'Simulated only.':'APT chooses versions when you install and may update related packages or restart services. The reboot notice shows the last check. Check again after installing. Multimin won’t request a reboot.'}</p>
   <button class="primary" id="install" disabled>Choose updates</button>`:'')+
   (details&&!demo&&!busy(list[0])?' <button id="remove">Remove</button>':''))
  if(can){
@@ -147,9 +152,18 @@ function review(list,details=false,securityOnly=false){
  }
  if($('#remove'))$('#remove').onclick=()=>reviewRemoval(list[0])
 }
-$('#add').onclick=()=>{
- show('<h2>Add Webmin server</h2><form><input required name="name" placeholder="Display name"><input required name="address" placeholder="server.lan:10000"><input required name="user" placeholder="Webmin username"><input required name="password" type="password" placeholder="Webmin password"><p>Requires trusted HTTPS and Webmin RPC access.</p><button class="primary">Save and check</button></form>')
- $('form').onsubmit=e=>{e.preventDefault();act('add',[],Object.fromEntries(new FormData(e.target)))}
+$('#add').onclick=()=>addServer()
+function addServer(onResult){
+ show('<h2>Add Webmin server</h2><p>Multimin will check for updates over HTTPS. Nothing will be installed.</p><form id="addWebmin"><label>Display name<input required name="name" placeholder="Home server"></label><label>Webmin address and port<input required name="address" placeholder="server.lan:10000"></label><label>Webmin username<input required name="user" autocomplete="username"></label><label>Webmin password<input required name="password" type="password" autocomplete="current-password"></label><p>Use a Webmin account with remote command (RPC) access. If you use a self-signed certificate, verify it in Details after saving.</p><button class="primary">Save and check</button></form>')
+ const form=$('#addWebmin')
+ if(onResult)form.dataset.tour='yes'
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  // Submitting closes the form. Wait for the save result before finishing setup.
+  delete form.dataset.tour
+  const saved=await act('add',[],Object.fromEntries(new FormData(e.target)))
+  onResult?.(saved)
+ }
 }
 async function act(op,list,extra={}){
  dialog.close()
@@ -158,7 +172,8 @@ async function act(op,list,extra={}){
   if(!r.ok)throw Error(r.status===400||r.status===409?await r.text():'Request failed')
   selected.clear()
   await refresh()
- }catch(err){alert(err.message)}
+  return true
+ }catch(err){alert(err.message);return false}
 }
 async function refresh(){
  if(verifying)return
@@ -167,7 +182,8 @@ async function refresh(){
   original=data.hosts;demo=data.demo;sampling=data.refreshing||[]
   $('#notice').textContent=''
   render()
- }catch{$('#notice').textContent='Connection lost. Displayed results may be stale.'}
+  startup()
+ }catch{$('#notice').textContent='Connection lost. Results may be out of date.'}
 }
 document.querySelectorAll('.sort').forEach(s=>s.onchange=()=>{
  localStorage.serverSort=s.value

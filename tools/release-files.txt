@@ -25,6 +25,7 @@ native.py
 notifications.py
 perimeter.py
 private_store.py
+releases.py
 requirements.lock
 rpc_limits.py
 setup_credentials.py
@@ -43,8 +44,11 @@ static/privacy.js
 static/rose.svg
 static/settings.js
 static/sky.svg
+static/start.js
 static/style.css
 static/ui.js
+static/wizard.html
+static/wizard.js
 telemetry.py
 test_access.py
 test_app.py
@@ -53,12 +57,16 @@ test_notifications.py
 test_privacy.py
 test_private_store.py
 test_resilience.py
+test_welcome.py
 tests/browser/demo.cjs
+tests/browser/device.cjs
 tests/browser/package-lock.json
 tests/browser/package.json
 tests/browser/run.sh
 tests/browser/test.cjs
 tests/browser/web.py
+tests/browser/wizard.cjs
+tests/browser/wizard.sh
 tests/lab/Dockerfile
 tests/lab/boot_fixture.py
 tests/lab/build.sh
@@ -70,3 +78,4 @@ tests/verify.sh
 tools/candidate.sh
 tools/export.py
 tools/release-files.txt
+wizard.py

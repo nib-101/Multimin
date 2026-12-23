@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welcome to Multimin</title><link rel="stylesheet" href="/static/style.css">
+<body class="loginScreen"><main class="panel loginPanel">
+<section><img src="/static/multimin.png" alt="" width="48" height="48">
+<h1>Welcome to Multimin</h1></section>
+<form id="createAdmin" method="post">
+<h2>Create your admin password</h2>
+<p>Use at least 15 characters. Save this password in a password manager. Your username is <strong>admin</strong>.</p>
+<label>Password<input type="password" name="password" minlength="15" maxlength="256" autocomplete="new-password" required></label>
+<label>Repeat password<input type="password" name="repeat" minlength="15" maxlength="256" autocomplete="new-password" required></label>
+<button class="primary" disabled>Create account</button>
+<p id="result" role="status">Open the private link from your terminal to begin.</p>
+<small>After signing in, you can add two-factor authentication, set up alerts and connect your first server.</small>
+</form></main><script src="/static/wizard.js"></script></body></html>

@@ -25,3 +25,6 @@ access.json
 *.mmbak
 *.mmbak.partial
 backups/
+
+sessions.json
+.sessions.json.*

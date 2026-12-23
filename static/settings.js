@@ -1,5 +1,6 @@
 $('#settingsNav').onclick=async()=>{
  switchPage('settingsNav')
+ $('#settingsPage').classList.remove('tourSetup')
  const root=$('#settingsPage')
  root.innerHTML='<p>Loading settings…</p>'
  try{
@@ -29,25 +30,29 @@ function settingsView(data,feedback=''){
  <div class="panel prefPanel">
  <div class="prefTitle"><img width="38" height="38" src="/static/multimin.png" alt=""><h2>Pushover</h2></div>
  ${data.deliveryPaused?'<p role="alert" class="warning">'+escapeHTML(data.deliveryPaused)+'</p>':''}
- <p>Send fleet alerts to your devices. <a href="/static/multimin.png" download="Multimin.png">Download app icon</a></p>
- <p>Detailed pushes can share server, service and container names, update counts and your dashboard link with Pushover. Minimal alerts send only a generic message. Pushover still receives delivery credentials and any chosen device and sound.</p>
+ <p>Get phone alerts with a Pushover account. <a href="/static/multimin.png" download="Multimin.png">Download app icon</a></p>
+ <p>Pushover can see server, service and container names, update counts and your dashboard link. Choose minimal alerts to hide these details. Pushover still receives your keys, device and sound settings.</p>
  ${control('enabled','Enable Pushover','checkbox')}
  ${control('minimal','Send minimal alerts without a link','checkbox')}
  <div class="prefFields">
  ${control('token','Application API token','password','autocomplete="new-password"')}
  ${control('user','User key','password','autocomplete="new-password"')}
+ </div>
+ <details><summary>Device, sound and dashboard link</summary>
+ <div class="prefFields">
  ${control('device','Device (optional)','text','placeholder="All devices"')}
  ${control('sound','Sound (optional)','text','placeholder="Device default" list="sounds"')}
  <datalist id="sounds">${['pushover','bike','bugle','cashregister','classical','cosmic','falling','gamelan','incoming','intermission','magic','mechanical','pianobar','siren','spacealarm','tugboat','alien','climb','persistent','echo','updown','vibrate','none'].map(s=>'<option>'+s+'</option>').join('')}</datalist>
  </div>
  ${control('url','Dashboard link (optional)','url','placeholder="https://multimin.example.com"')}
- <p>Leave saved keys blank to keep them. Test sends a real push with saved settings, even during quiet hours or when alerts are off.</p>
+ </details>
+ <p>Leave keys blank to keep the saved ones. Save changes before testing. Tests send a real alert even during quiet hours or when alerts are off.</p>
  <button id="testPush">Send test notification</button>
  <label class="checkSetting" id="clearRow">Forget saved keys on save<input id="clearKeys" type="checkbox"></label>
  </div>
  <div class="panel prefPanel">
- <h2>Update checks</h2>
- <p>Check reachable servers for updates. Installation always requires confirmation.</p>
+ <h2>Server update checks</h2>
+ <p>Choose how often to check your Webmin servers for software updates. Installation always requires your approval.</p>
  <div class="prefFields">
  <label>Scan frequency<select id="cfg-schedule">
  <option value="manual">Manual only</option><option value="1">Hourly</option>
@@ -58,26 +63,34 @@ function settingsView(data,feedback=''){
  <datalist id="zones"></datalist>
  <button id="localZone">Use browser time zone</button>
  <p id="lastScan"></p>
- ${control('quiet','Defer alerts during quiet hours','checkbox')}
+ ${control('quiet','Hold alerts until quiet hours end','checkbox')}
  <div class="prefFields">${control('start','From','time')}${control('end','Until','time')}</div>
  <small>Times use the selected zone. The next scan above uses your browser clock.</small>
  </div></div>
  <div class="panel prefPanel rulesPanel">
  <h2>Notification rules</h2>
- <p>Availability alerts start off to avoid duplicating Uptime Kuma. Recovery alerts require a matching outage accepted by Pushover.</p>
+ <p>Choose what to hear about for all servers or customize one server. Outage alerts are off by default. You’ll get a recovery alert only if Pushover accepted the outage alert.</p>
  <div class="prefFields">
- ${control('threshold','Consecutive failures before alert','number','min="1" max="10"')}
+ ${control('threshold','Failed checks in a row before alerting','number','min="1" max="10"')}
  ${control('days','Certificate warning (days)','number','min="1" max="365"')}
  </div>
- <label>Apply rules to<select id="ruleScope"><option value="">Fleet defaults</option></select></label>
+ <label>Apply rules to<select id="ruleScope"><option value="">All servers (defaults)</option></select></label>
  <div id="rules"></div>
  </div>
+ ${demo?'':`<div class="panel prefPanel" id="about"><h2>About Multimin</h2>
+ <div id="releaseInfo" aria-live="polite">Loading version…</div>
+ <p>Check GitHub for new versions of Multimin, including betas. This check runs separately from server update checks. No server names or logins are sent. Updates are never installed automatically.</p>
+ ${control('checkDaily','Check for Multimin updates daily','checkbox')}
+ ${control('releasePush','Send a Pushover alert for new Multimin versions','checkbox')}
+ <small>Requires Pushover above. Applies to manual and daily checks.</small></div>`}
  <div class="panel saveBar"><span role="status" id="settingsNote"></span>
- <button class="primary" id="saveAlerts">Save settings</button></div>`
+ <button class="primary" id="saveAlerts">Save checks and alerts</button></div>`
  accountPanel()
  privacyPanel()
+ if(!demo)releaseInfo()
  const el=k=>$('#cfg-'+k)
  for(const [k,v] of Object.entries(cfg)){
+  if(demo&&['checkDaily','releasePush'].includes(k))continue
   if(typeof v==='boolean')el(k).checked=v
   else el(k).value=v
  }
@@ -88,8 +101,8 @@ function settingsView(data,feedback=''){
  for(const z of ['UTC',...zones])$('#zones').append(new Option(z,z))
  $('#localZone').onclick=()=>{el('zone').value=Intl.DateTimeFormat().resolvedOptions().timeZone;dirty()}
  function visibility(){
-  el('daily').disabled=el('schedule').value!=='daily'
-  el('start').disabled=el('end').disabled=!el('quiet').checked
+  el('daily').closest('label').hidden=el('schedule').value!=='daily'
+  el('start').closest('.prefFields').hidden=!el('quiet').checked
  }
  visibility()
  el('schedule').onchange=el('quiet').onchange=visibility
@@ -104,7 +117,7 @@ function settingsView(data,feedback=''){
    label.textContent=title
    const field=document.createElement(id?'select':'input')
    if(id){
-    field.add(new Option('Inherit · '+(prefs[k]?'on':'off'),''))
+    field.add(new Option('Use default · '+(prefs[k]?'on':'off'),''))
     field.add(new Option('On','on'))
     field.add(new Option('Off','off'))
     const value=overrides[id]?.[k]
@@ -132,7 +145,7 @@ function settingsView(data,feedback=''){
   note.textContent='Unsaved changes'
   test.disabled=true
  }
- root.oninput=e=>{if(e.target!==scope&&!e.target.closest('#privacyPanel'))dirty()}
+ root.oninput=e=>{if(e.target!==scope&&!e.target.closest('#privacyPanel, #accountPanel'))dirty()}
  test.disabled=demo||!data.stored.user||!data.stored.token
  save.disabled=demo
  test.onclick=async()=>{
@@ -152,7 +165,10 @@ function settingsView(data,feedback=''){
   try{
    const result=await fleetRequest('/notifications',{settings,preferences:prefs,overrides,
      revision:data.revision,token:el('token').value.trim(),user:el('user').value.trim(),clear:$('#clearKeys').checked})
-   if(save.isConnected)settingsView(result,'Settings saved')
+   if(save.isConnected){
+    if(root.classList.contains('tourSetup'))finishAlerts()
+    else settingsView(result,'Settings saved')
+   }
   }catch(e){note.textContent=e.message;save.disabled=false}
  }
 }

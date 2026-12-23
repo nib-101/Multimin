@@ -33,6 +33,8 @@ jobs:
         run: bash tests/verify.sh
       - name: Browser sign-in and two-factor checks
         run: bash tests/browser/run.sh
+      - name: First-run wizard
+        run: bash tests/browser/wizard.sh
       - name: Disposable Webmin integration
         run: |
           bash tests/lab/build.sh

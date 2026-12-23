@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 from private_store import Admin, private_directory, validate_key, verifier, write_private
 
 
-def provision(directory, data, legacy=None):
+def provision(directory, data, legacy=None, *, password=None):
     private_directory(directory)
     key_path, hash_path = directory/'key', directory/'admin.hash'
     if key_path.exists() or hash_path.exists():
@@ -16,11 +16,14 @@ def provision(directory, data, legacy=None):
     if legacy is None:
         if (data/'state.json').exists() or (data/'notifications.json').exists():
             raise ValueError('Existing data detected. Migrate or restore your key.')
-        if not sys.stdin.isatty():
-            raise ValueError('Interactive terminal required for a new installation.')
-        password = getpass.getpass('Choose an admin password (at least 15 characters): ')
-        if len(password)<15 or password!=getpass.getpass('Repeat password: '):
-            raise ValueError('Passwords differ or are too short.')
+        if password is None:
+            if not sys.stdin.isatty():
+                raise ValueError('Interactive terminal required for a new installation.')
+            password = getpass.getpass('Choose an admin password (at least 15 characters): ')
+            if password!=getpass.getpass('Repeat password: '):
+                raise ValueError('Passwords differ.')
+        if len(password)<15:
+            raise ValueError('Password too short.')
         key = Fernet.generate_key().decode()
     else:
         # Accept the original generated format only. Never execute a .env.

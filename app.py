@@ -5,6 +5,7 @@ from flask.json.provider import DefaultJSONProvider
 import socket
 import telemetry
 import notifications
+import releases
 import certificates
 import native
 from datetime import datetime, timezone, timedelta
@@ -169,7 +170,7 @@ def authorize():
     if request.endpoint=='static' and request.view_args.get('filename') in (
             'login.js','style.css','sky.svg','rose.svg','lagoon.svg','amber.svg','multimin.png'):
         return
-    if request.endpoint=='account' and request.view_args.get('op')=='login':
+    if request.endpoint=='account' and request.view_args.get('op') in ('login','options','resume'):
         return
     g.session = sessions.current()
     if g.session is None:
@@ -178,6 +179,8 @@ def authorize():
         abort(401)
     if request.method=='POST':
         sensitive = request.endpoint in ('renew','set_notifications','test_notification')
+        if request.endpoint=='account' and request.view_args['op'] in ('policy','revoke'):
+            sensitive = True
         if request.endpoint=='action':
             data = request.get_json()
             if not isinstance(data,dict):
@@ -199,7 +202,7 @@ def account(op):
 @app.after_request
 def headers(response):
     if (request.endpoint=='account' and request.view_args.get('op') in
-            ('login','verify','enroll','enable','disable','logout','logout-all')):
+            ('login','policy','revoke','verify','enroll','enable','disable','logout','logout-all')):
         outcome = 'throttled' if response.status_code==429 else 'accepted' if response.status_code<300 else 'denied'
         app.logger.warning('Account event %s %s',request.view_args['op'],outcome)
     response.headers.update({'Cache-Control': 'no-store',
@@ -1280,6 +1283,19 @@ def action():
     return '', 204
 
 
+release_checks = releases.Checks(alerts,lock)
+
+
+@app.route('/releases',methods=['GET','POST'])
+def release_status():
+    if demo:
+        abort(404)
+    if request.method=='POST' and not release_checks.check(manual=True):
+        return 'A check is running or just finished. Try again in a minute.',429
+    with lock:
+        return release_checks.status()
+
+
 @app.get('/notifications')
 def notification_settings():
     with lock:
@@ -1375,6 +1391,16 @@ def notification_loop():
         time.sleep(15)
 
 
+def release_loop():
+    while True:
+        try:
+            release_checks.check()
+        except Exception as exc:
+            app.logger.warning('Release check failed (%s)',type(exc).__name__)
+        time.sleep(60)
+
+
 if monitor_enabled and __name__ == 'app':
+    threading.Thread(target=release_loop, daemon=True).start()
     threading.Thread(target=monitor, daemon=True).start()
     threading.Thread(target=notification_loop, daemon=True).start()

@@ -16,13 +16,13 @@ RUN apk --root /runtime --initdb --no-cache --no-scripts \
     && chown 10001:10001 /runtime/data /runtime/run/mm-secrets
 
 FROM scratch
-ENV PATH=/usr/local/bin PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV MULTIMIN_BUILD=image PATH=/usr/local/bin PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY --from=runtime /runtime/ /
 COPY --from=runtime /usr/local/ /usr/local/
 COPY --from=wheels /install/ /usr/local/
 WORKDIR /app
 COPY static static
-COPY backup.py access.py private_store.py setup_credentials.py app.py rpc_limits.py perimeter.py native.py certificates.py telemetry.py notifications.py .
+COPY wizard.py releases.py backup.py access.py private_store.py setup_credentials.py app.py rpc_limits.py perimeter.py native.py certificates.py telemetry.py notifications.py .
 USER 10001:10001
 CMD ["gunicorn","--no-control-socket","--threads","12","--workers","1","--bind","0.0.0.0:8080","app:app"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["python","-c","import http.client,sys; c=http.client.HTTPConnection('127.0.0.1',8080,timeout=3); c.request('GET','/healthz'); sys.exit(c.getresponse().status != 200)"]

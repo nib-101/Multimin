@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import http.client
 import private_store
+import releases
 import json
 import os
 import re
@@ -19,7 +20,7 @@ CATEGORIES = {
     'renewal':'Certificate renewal needs attention'}
 DEFAULTS = {k:k in ('updates','security','failed','reboot','expiring','expired','renewal')
             for k in CATEGORIES}
-BASE = dict(enabled=False, minimal=True, device='', sound='', url='', schedule='manual', daily='08:00',
+BASE = dict(checkDaily=False,releasePush=False,enabled=False, minimal=True, device='', sound='', url='', schedule='manual', daily='08:00',
             zone='UTC', quiet=False, start='22:00', end='07:00', threshold=2, days=30)
 ENV = {'token':'PUSHOVER_TOKEN','user':'PUSHOVER_USER','device':'PUSHOVER_DEVICE',
        'sound':'PUSHOVER_SOUND','url':'MULTIMIN_URL','enabled':'PUSHOVER_ENABLED'}
@@ -282,6 +283,11 @@ class Notifications:
             self.observe(key,h,now)
         if quiet(self.config,now):
             return
+        release = self.data.get('release',{})
+        tag = release.get('tag')
+        if (self.config['releasePush'] and not release.get('failed') and releases.available(tag)
+                and release.get('sent')!=tag and now-release.get('checked',0)<86400):
+            yield None,'New Multimin version',f'{tag} is available. Open Settings for upgrade instructions.',('release',tag)
         updates, lines, count, secure = [], [], 0, 0
         for key,h in hosts.items():
             st = self.state(key)
@@ -326,6 +332,9 @@ class Notifications:
             yield None,title,f'{len(updates)} servers · {secure} security updates\n'+'\n'.join(lines),('updates',updates)
 
     def acknowledge(self,key,action):
+        if action[0]=='release':
+            self.data['release']['sent'] = action[1]
+            return
         if action[0]=='updates':
             for server,sent in action[1]:
                 st = self.state(server)

@@ -29,7 +29,8 @@ if not cookie.exists():
     cookie.write_text(login.getheader('Set-Cookie').split(';')[0])
     login.read()
 headers['Cookie'] = cookie.read_text()
-body = sys.stdin.read()
+# Docker exec can leave stdin open. Each fixture request is a single JSON line.
+body = sys.stdin.readline().strip()
 conn.request('POST' if body else 'GET','/action' if body else '/state',body,headers)
 r=conn.getresponse()
 assert r.status in (200,204), r.status
@@ -39,7 +40,7 @@ print(r.read().decode())
 
 def api(**data):
     raw = docker('exec', '-i', network, 'python', '-c', client,
-                 stdin=json.dumps(data) if data else '')
+                 stdin=(json.dumps(data) if data else '')+'\n')
     if raw:
         return json.loads(raw)['hosts']
 
@@ -114,7 +115,7 @@ try:
     def feature(route, data):
         raw = docker('exec','-i',network,'python','-c',
                      client.replace("'/action'",repr(route)).replace('200,204','200,202,204'),
-                     stdin=json.dumps(data))
+                     stdin=json.dumps(data)+'\n')
         return json.loads(raw) if raw else None
 
     verify(['111','111'])
@@ -179,7 +180,7 @@ try:
     feature('/reboot/confirm',dict(ids=ids,nonce=plan['nonce'],confirm=plan['phrase']))
     hosts = wait()
     history = json.loads(docker('exec', network, 'python', '-c',
-                                client.replace("'/state'", "'/activity'"), stdin=''))
+                                client.replace("'/state'", "'/activity'"), stdin='\n'))
     assert [e['status'] for e in history if e['kind']=='Connection']==['Reconnected','Unreachable']
     installs = [event for event in history if event['kind']=='Install']
     assert sum(e['status']=='Reboot confirmed' for e in history)==2

@@ -14,6 +14,15 @@ async function check(engine) {
   await page.goto('http://127.0.0.1:8080')
   await page.waitForSelector('#servers tr')
   for (let mode=0; mode<2; mode++) {
+   const originalSize = page.viewportSize()
+   for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:800})
+    const modeIcon = await page.locator('#mode svg').boundingBox()
+    const gear = await page.locator('#settingsNav svg').boundingBox()
+    assert.equal(modeIcon.y+modeIcon.height/2,gear.y+gear.height/2)
+    assert(modeIcon.x+modeIcon.width <= gear.x)
+   }
+   await page.setViewportSize(originalSize)
    const colors = new Set()
    for (const [name, art] of Object.entries({Violet:'sky', Lagoon:'lagoon', Amber:'amber', Rose:'rose'})) {
     await page.selectOption('#palette',name)
@@ -48,6 +57,10 @@ async function check(engine) {
   await page.click('#historyBtn')
   await page.waitForSelector('#logRows details')
   assert.equal(await page.locator('#logRows details').filter({hasText:'Certificate renewed'}).count(),2)
+  await page.click('#settingsNav')
+  await page.waitForSelector('#cfg-schedule')
+  assert(await page.isDisabled('#saveAlerts'))
+  assert.equal(await page.locator('#releaseInfo').count(),0)
   assert.deepEqual(errors,[])
   console.log(engine.name(),'demo passed')
  } finally { await browser.close() }
