@@ -17,6 +17,7 @@ function awaitingTrust(h){
  return h.status==='TLS error'&&!h.pin&&c?.selfSigned&&c.validity==='valid'&&daysLeft(c)>0
 }
 function displayStatus(h){
+ if(h.status==='Rebooting')return h.rebootStage||'Rebooting…'
  if(offline(h)&&!busy(h))return 'Unreachable'
  if(h.status!=='TLS error')return h.status
  const status=certStatus(h)

@@ -175,3 +175,56 @@ dialog:has(#organize){width:min(590px,95vw)}
 #releaseNotice{margin-top:18px}
 #about pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #releaseInfo a{margin-left:10px}
+
+/* Reboot notices keep their own maintenance color in every palette. */
+.rebootBadge,#rebootFilter,#reviewReboot{
+ background:#392b14;color:#ffcf70;border:1px solid #956722;
+ font-weight:650;line-height:1.4
+}
+.light .rebootBadge,.light #reviewReboot{background:#fff2ce;color:#804500;border-color:#ca8927}
+.rebootBadge{display:flex;width:fit-content;align-items:center;gap:6px;font-size:13px;padding:3px 9px;border-radius:8px;margin-top:10px}
+.rebootBadge span{font:700 17px/1 system-ui;flex:none}
+#rebootFilter{margin:4px 10px 4px 0;padding:10px 15px}
+#rebootFilter[aria-pressed=true],button.rebootBadge:hover,#reviewReboot:hover,#rebootFilter:enabled:hover{background:#ffcd69;color:#432900;border-color:#ffcd69}
+#rebootFilter:disabled{color:white;border-color:#ffffff50;background:#0003;opacity:.8}
+.uptime{font-variant-numeric:tabular-nums}
+span.uptime{cursor:help}
+#reviewReboot{margin-bottom:10px}
+form .codeSwitch,.loginPanel .codeSwitch{display:block;width:auto;padding:4px 0;margin:-6px 0 14px;background:transparent;border:0;color:var(--accent);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+form input[readonly]{color:var(--muted);font-weight:500}
+
+#rebootForm[hidden],#dockerOptions[hidden]{display:none}
+#dockerOptions label{display:block;margin:14px 0}
+#dockerOptions,#changeDocker,#rebootForm{margin-top:16px}
+#rebootTimer{font-variant-numeric:tabular-nums;font-weight:650}
+#rebootForm button[hidden]{display:none}
+#servers .rebootProgress{margin-top:0;white-space:normal}
+#servers em.working{background:#173457;color:#a6d5ff}
+.light #servers em.working{background:#d9eeff;color:#125082}
+@keyframes rebootSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.rebootProgress span{animation:rebootSpin 1.4s linear infinite}}
+#servers em.rebootFailed{background:#4b2029;color:#ffb9c0}
+.light #servers em.rebootFailed{background:#ffe6ea;color:#95223a}
+
+/* Keep the result visible even when container lists are collapsed. */
+#logRows .rebootReport{max-width:48rem;margin:14px 0 6px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;background:var(--bg)}
+#logRows .rebootReport details{padding:0}
+#logRows .rebootReport summary{padding:0;display:block}
+#logRows .rebootReport summary::-webkit-details-marker{display:none}
+.rebootLine{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center;gap:12px;padding:11px 16px;line-height:1.5}
+.rebootLine span{color:var(--muted)}
+.rebootLine strong{text-align:right;color:var(--ink)}
+.rebootReport>.rebootLine:not(:first-child){border-top:1px solid var(--line)}
+.rebootReport summary strong,.rebootReport summary::after{color:var(--accent)}
+.rebootReport summary strong::after,.rebootReport summary:not(:has(.rebootLine))::after{content:"  ▸"}
+.rebootReport details[open]>summary strong::after,.rebootReport details[open]>summary:not(:has(.rebootLine))::after{content:"  ▾"}
+.rebootReport summary:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.rebootReport ul{margin:0 16px 12px;padding-left:20px;line-height:1.75}
+.rebootReport li::marker{color:var(--accent)}
+#logRows .rebootReport details:last-child summary{padding:10px 16px;color:var(--accent)}
+.rebootReport p{margin:0 16px 14px;line-height:1.6}
+@media(max-width:560px){
+ .rebootLine{grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 12px}
+ .rebootLine strong{text-align:left}
+ #logRows summary{overflow-wrap:anywhere}
+}

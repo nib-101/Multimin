@@ -282,6 +282,41 @@ class FleetTests(unittest.TestCase):
     def post(self, path, **data):
         return self.client.post(path, json=data, headers={'X-Multimin':'1'})
 
+    @patch.object(app.time,'sleep')
+    @patch.object(app.workers,'submit')
+    @patch.object(app,'rpc_post')
+    @patch.object(app.maintenance,'change')
+    def test_demo_reboot_stays_local(self,change,rpc,submit,sleep):
+        for restore in (True,False):
+            body=dict(ids=['0'],docker=dict(restore=restore,timeout=30))
+            plan=self.post('/reboot/review',**body).json
+            self.assertEqual(plan['containers'],[['postgres','reverse-proxy']])
+            response=self.post('/reboot/confirm',nonce=plan['nonce'],confirm=plan['phrase'],**body)
+            self.assertEqual(response.status_code,202)
+            job,*args=submit.call_args.args
+            job(*args)
+            event=next(e for e in app.events if e['kind']=='Reboot')
+            self.assertTrue(event['simulated'])
+            self.assertEqual(event['status'],'Reboot confirmed')
+            self.assertEqual('requested' in event['dockerResult'],restore)
+            self.assertFalse(app.hosts['0']['reboot'])
+        rpc.assert_not_called()
+        change.assert_not_called()
+
+    def test_reboot_expiry(self):
+        plan=self.post('/reboot/review',ids=['0']).json
+        self.assertEqual(plan['seconds'],90)
+        body=dict(ids=['0'],nonce=plan['nonce'])
+        original=dict(app.hosts['0'])
+        self.assertGreater(self.post('/reboot/expire',**body).json['remaining'],0)
+        self.assertFalse(app.events)
+        with patch.object(app.time,'monotonic',return_value=app.time.monotonic()+91):
+            for _ in range(2):
+                self.assertEqual(self.post('/reboot/expire',**body).status_code,204)
+            self.assertEqual(self.post('/reboot/confirm',confirm=plan['phrase'],**body).status_code,409)
+        self.assertEqual([e['status'] for e in app.events],['Reboot confirmation expired'])
+        self.assertEqual(app.hosts['0'],original)
+
     def test_labels(self):
         self.assertEqual(self.post('/labels/0',groups=['Lab'],tags=['DNS','DNS'],services=['webmin']).status_code,204)
         self.assertEqual(app.hosts['0']['tags'],['DNS'])
@@ -437,3 +472,22 @@ class DiscoveryTests(unittest.TestCase):
             with app.app.test_request_context('/discover/x',method='POST'):
                 self.assertEqual(app.discover('x')[1],409)
                 rpc.assert_not_called()
+
+
+class AssistedRebootTests(unittest.TestCase):
+    @patch.object(app,'demo',False)
+    @patch.object(app,'record')
+    @patch.object(app.maintenance,'restore')
+    @patch.object(app.native,'module_call',side_effect=TimeoutError)
+    @patch.object(app.telemetry,'boot_id',return_value='before')
+    @patch.object(app.maintenance,'prepare')
+    @patch.object(app.time,'monotonic',side_effect=[0,301])
+    def test_no_replay_or_start_without_boot_change(self,clock,prepare,boot,reboot,restore,record):
+        h = dict(operation='job')
+        with patch.object(app,'events',[dict(id='job')]), patch.object(app,'save'):
+            app.reboot_host(h,('before',{}),dict(restore=True))
+        self.assertEqual(h['dockerRecovery']['id'],'job')
+        reboot.assert_called_once()
+        restore.assert_not_called()
+        record.assert_called_once()
+        self.assertEqual(record.call_args.args[1],'Reboot unconfirmed')

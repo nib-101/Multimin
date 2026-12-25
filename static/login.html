@@ -9,7 +9,7 @@
 <h2>Sign in</h2>
 <label>Username<input name="username" autocomplete="username" value="admin" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
-<label>Authenticator or recovery code<input name="code" autocomplete="one-time-code" placeholder="Only if two-factor is enabled"></label>
+<div class="codeField"></div>
 <div id="rememberRow" hidden>
 <label><input name="remember" type="checkbox" autocomplete="off"><span id="rememberLabel"></span></label>
 <small>Only remember a private device. Anyone using this browser can reopen the dashboard. A recovery code signs you in once without remembering this device.</small>
@@ -17,4 +17,4 @@
 <button class="primary">Sign in</button>
 <button type="button" id="resumeDevice" hidden>Continue on this device</button>
 <p role="alert" id="result"></p>
-</form></main><script src="/static/login.js"></script></body></html>
+</form></main><script src="/static/factor.js"></script><script src="/static/login.js"></script></body></html>

@@ -6,11 +6,40 @@ const busy=h=>['Installing','Checking','Renewing','Rebooting'].includes(h.status
 const offline=h=>!!h.link?.reason
 const current=h=>!offline(h)&&h.status==='Current'
 const eligible=h=>!offline(h)&&h.status==='Updates available'
-function reboot(h){
+const needsReboot=h=>h.reboot===true&&!offline(h)&&h.status!=='Rebooting'
+const canReboot=h=>!h.dockerReview&&!offline(h)&&(current(h)||eligible(h))&&(demo||h.transport==='Native RPC')
+let rebootOnly=false
+function serverStatus(h){
+ if(h.status==='Rebooting')return `<em class="rebootBadge rebootProgress"><span aria-hidden="true">↻</span>${escapeHTML(displayStatus(h))}</em>`
+ const failed=['Reboot cancelled','Reboot unconfirmed','Reboot confirmed · check Docker'].includes(h.status)
+ const color=failed?'rebootFailed':offline(h)?'attention':current(h)?'ok':busy(h)?'working':''
+ return `<em class="${color}">●　${escapeHTML(displayStatus(h))}</em>`
+}
+function reboot(h,action=false){
  if(offline(h))return '<small>'+escapeHTML(h.link.reason)+'</small>'
+ if(h.status==='Rebooting')return ''
+ if(needsReboot(h)){
+  const label='<span aria-hidden="true">↻</span> Reboot required'
+  return action&&canReboot(h)
+   ?`<button class="rebootBadge" title="Review reboot" aria-label="Review reboot for ${escapeHTML(h.name)}">${label}</button>`
+   :`<small class="rebootBadge">${label}</small>`
+ }
  if(demo)return ''
- const text=h.reboot===true?'System reboot required':h.reboot===false?'No reboot currently flagged':'Reboot status unknown'
- return '<small class="'+(h.reboot===true?'warning':'')+'">'+text+'</small>'
+ return '<small>'+(h.reboot===false?'No reboot currently flagged':'Reboot status unknown')+'</small>'
+}
+function uptime(h,details=false){
+ const m=h.metrics
+ const age=Date.now()/1000-m?.checked
+ const stale=offline(h)||h.status==='Rebooting'||m?.error||!Number.isFinite(age)||age>600||age< -60
+ const valid=Number.isFinite(m?.uptime)&&m.uptime>=0
+ const reason=offline(h)?'Server unreachable':h.status==='Rebooting'?'Reboot in progress':!valid||m?.error?'Uptime unavailable':'Waiting for a fresh reading'
+ if(stale||!valid)return details?'<small>Uptime · '+reason+'</small>':'<span title="'+reason+'">—</span>'
+ const minutes=Math.floor((m.uptime+Math.max(0,age))/60)
+ const hours=Math.floor(minutes/60)
+ const value=hours>=24?Math.floor(hours/24)+'d '+hours%24+'h':hours?hours+'h '+minutes%60+'m':minutes?minutes+'m':'<1m'
+ const boot='Last boot · '+(m.boot?time(m.boot):'Unknown')
+ return details?`<p class="uptime">Uptime · ${escapeHTML(value)}<small>${escapeHTML(boot)}</small></p>`:
+  `<span class="uptime" title="${escapeHTML(boot)}">${escapeHTML(value)}</span>`
 }
 function theme(){
  document.documentElement.classList.toggle('light',localStorage.light==='yes')
@@ -33,7 +62,14 @@ function render(){
  document.querySelectorAll('.arrange').forEach(b=>b.disabled=hosts.length<2)
  renderCertificates()
  renderHealth()
- visible=hosts.filter(h=>matchesLabels(h,"#groupFilter","#tagFilter")&&(h.name+' '+h.address).toLowerCase().includes($('#query').value.toLowerCase()))
+ const matching=hosts.filter(h=>matchesLabels(h,"#groupFilter","#tagFilter")&&(h.name+' '+h.address).toLowerCase().includes($('#query').value.toLowerCase()))
+ const required=matching.filter(needsReboot)
+ const filter=$('#rebootFilter')
+ filter.textContent='↻ '+required.length+(required.length===1?' reboot required':' reboots required')+(rebootOnly?' · Clear filter ×':'')
+ filter.setAttribute('aria-pressed',String(rebootOnly))
+ filter.title=rebootOnly?'Clear reboot filter':'Show servers that need a reboot'
+ filter.disabled=!rebootOnly&&!required.length
+ visible=rebootOnly?required:matching
  const targets=visible.filter(h=>!selected.size||selected.has(h.id))
  const ready=targets.filter(eligible)
  fleetActions(targets,ready)
@@ -47,15 +83,18 @@ function render(){
  $('#review').textContent=(selected.size?'Review selected':'Review updates')+' ('+ready.length+') →'
  $('#review').onclick=()=>review(ready)
  $('#all').checked=visible.length>0&&visible.every(h=>selected.has(h.id))
- $('#servers').innerHTML=visible.map(h=>`<tr><td><input type="checkbox" aria-label="Select server" ${selected.has(h.id)?'checked':''}></td><td><i>▤</i>${escapeHTML(h.name)}<small>${escapeHTML(h.address)}</small>${labelText(h)}</td><td><em class="${offline(h)?'attention':current(h)?'ok':''}">●　${escapeHTML(displayStatus(h))}</em>${certWarning(h)}${reboot(h)}</td><td>${eligible(h)?h.packages.length:current(h)?0:'—'}</td><td><small>${time(offline(h)?h.link.checked:h.timestamp)}</small></td><td><button>Details ›</button></td></tr>`).join('')||'<tr><td colspan="6">'+(hosts.length?'No matches. Try a different search or filter.':'Choose Add server to check your first Webmin server for updates.')+'</td></tr>'
+ $('#servers').innerHTML=visible.map(h=>`<tr><td><input type="checkbox" aria-label="Select server" ${selected.has(h.id)?'checked':''}></td><td><i>▤</i>${escapeHTML(h.name)}<small>${escapeHTML(h.address)}</small>${labelText(h)}</td><td>${serverStatus(h)}${certWarning(h)}${h.dockerReview?'<small class="warning">Check Docker in Details</small>':''}${reboot(h,true)}</td><td>${eligible(h)?h.packages.length:current(h)?0:'—'}</td><td>${uptime(h)}</td><td><small>${time(offline(h)?h.link.checked:h.timestamp)}</small></td><td><button class="details">Details ›</button></td></tr>`).join('')||'<tr><td colspan="7">'+(hosts.length?'No matches. Try a different search or filter.':'Choose Add server to check your first Webmin server for updates.')+'</td></tr>'
  document.querySelectorAll('#servers tr').forEach((row,i)=>{
   const h=visible[i]
   if(!h)return
   row.querySelector('input').onchange=e=>{select(h,e.target.checked);render()}
-  row.querySelector('button').onclick=()=>review([h],true)
+  const badge=row.querySelector('button.rebootBadge')
+  if(badge)badge.onclick=()=>reviewReboot([h])
+  row.querySelector('.details').onclick=()=>review([h],true)
  })
 }
 function select(h,on){if(on)selected.add(h.id);else selected.delete(h.id)}
+$('#rebootFilter').onclick=()=>{rebootOnly=!rebootOnly;selected.clear();render()}
 $('#all').onchange=e=>{visible.forEach(h=>select(h,e.target.checked));render()}
 $('#query').oninput=()=>{selected.clear();render()}
 function show(html){content.innerHTML=html;dialog.showModal()}
@@ -66,13 +105,16 @@ dialog.onclose=()=>{
  content.replaceChildren()
  if(finish)finishTour()
 }
-$('#fleet').onclick=()=>{switchPage('fleet');$('#query').value='';selected.clear();render()}
+$('#fleet').onclick=()=>{switchPage('fleet');rebootOnly=false;$('#query').value='';selected.clear();render()}
 $("#historyBtn").onclick=()=>openHistory()
 function review(list,details=false,securityOnly=false){
  const can=list.every(eligible)
  const candidate=(h,pkg)=>!securityOnly||h.security?.includes(pkg)
  const groups=list.map((h,i)=>`
   <strong>${escapeHTML(h.name)} · ${escapeHTML(h.address)}</strong>${reboot(h)}
+  ${details?uptime(h,true):''}
+  ${details&&h.dockerReview?'<p class="warning">A previous reboot needs review.</p><button id="dockerRecovery">Check Docker</button>':''}
+  ${details&&needsReboot(h)&&canReboot(h)?'<button id="reviewReboot">Review reboot</button>':''}
   ${can?`<fieldset><legend><label><input type="checkbox" class="group"> All ${h.packages.filter(p=>candidate(h,p)).length} updates</label></legend>
    ${h.packages.map((pkg,n)=>{
     if(!candidate(h,pkg))return ''
@@ -121,6 +163,8 @@ function review(list,details=false,securityOnly=false){
   }
  }
  if(details){
+  if($('#dockerRecovery'))$('#dockerRecovery').onclick=()=>reviewDockerRecovery(list[0])
+  if($('#reviewReboot'))$('#reviewReboot').onclick=()=>reviewReboot([list[0]])
   if(offline(list[0])){
    content.insertAdjacentHTML('beforeend',connectionPanel(list[0]))
    bindRetry(content,list[0])
@@ -236,5 +280,7 @@ setupCertificates()
 setupFleet()
 refresh()
 setInterval(()=>{if(hosts.some(busy)||sampling.length)refresh()},1500)
-// Keep an open Monitoring page in sync with the background sampler.
+// Refresh cached metrics without triggering new Webmin checks.
+setInterval(()=>{if(!document.hidden&&!$('#overview').hidden&&!dialog.open&&!hosts.some(busy))refresh()},60000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#overview').hidden&&!dialog.open)refresh()})
 setInterval(()=>{if(!document.hidden&&!$('#healthPage').hidden&&!dialog.open)refresh()},30000)

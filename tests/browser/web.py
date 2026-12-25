@@ -10,6 +10,12 @@ app.releases.BUILD="image"
 if tls:
     app.sessions.persist(dict(secret='JBSWY3DPEHPK3PXP',last=-1,recovery=[]))
 app.hosts["sample"]=dict(name="A <sample> \"quoted\"",address="server.example:10000",packages=[],status="Current",token="fixture",timestamp=int(time.time()))
+now=int(time.time())
+app.hosts["sample"].update(reboot=True,transport='Native RPC',metrics=dict(checked=now,boot=now-183600,uptime=183600))
+app.hosts["second"]=dict(name="B",address="second.example:10000",packages=[],status="Current",transport="Native RPC",token="second",timestamp=now,reboot=False,metrics=dict(checked=now-900,uptime=1234))
+if tls:
+    app.hosts['second']['dockerRecovery']=dict(id='job',names={'fixture':'web'},stage='Check Docker.',restore=True)
+    app.maintenance.inspect_recovery=lambda *_:dict(rebooted=True,containers=[dict(name='web',status='Running')])
 @app.app.post('/fixture-expire-enrollment')
 def expire_enrollment():
     app.g.session['pending'] = (time.monotonic()-1,app.g.session['pending'][1])

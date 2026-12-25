@@ -75,7 +75,15 @@ def verify(folder):
     commands = example.split('```sh\n', 1)[1].split('```')[0].splitlines()
     if commands != ['mkdir -p certs', 'docker compose run --rm --service-ports wizard && docker compose up -d multimin']:
         raise RuntimeError('Update the test to match the startup commands')
-    (folder / 'compose.yaml').write_text(example.split('```yaml\n', 1)[1].split('```')[0])
+    config = example.split('```yaml\n', 1)[1].split('```')[0]
+    candidate = os.getenv('MULTIMIN_TEST_CANDIDATE')=='1'
+    if candidate:
+        import runpy
+        image = 'nib101/multimin:'+runpy.run_path(str(ROOT / 'releases.py'))['VERSION']
+        if config.count('image: '+image+'\n')!=1:
+            raise RuntimeError('Quick start must reference the candidate version')
+        config = config.replace('image: '+image+'\n','image: multimin-test-app\n  pull_policy: never\n')
+    (folder / 'compose.yaml').write_text(config)
     (folder / 'certs').mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith('COMPOSE_')}
     env['COMPOSE_PROJECT_NAME'] = 'mmtest' + secrets.token_hex(8)
@@ -85,7 +93,8 @@ def verify(folder):
 
     password = secrets.token_hex(24)
     compose('config', '--quiet')
-    compose('pull', '--policy', 'missing', 'multimin')
+    if not candidate:
+        compose('pull', '--policy', 'missing', 'multimin')
     try:
         provision(folder, env, password)
         compose('up', '-d', 'multimin')

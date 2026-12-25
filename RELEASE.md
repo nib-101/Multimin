@@ -28,6 +28,17 @@ python3 tests/lab/run.py
 
 The first script builds the image, tests it with networking disabled and checks the final system and Python packages and secrets with Trivy. High and critical findings fail the check. A separate isolated runtime check runs the packaged backup CLI and the production Gunicorn command with a due scan against a synthetic offline target. Confirm the proxy override removes host ports. Run the [pre-stop check](docs/guide.md#before-stopping-or-upgrading) before replacing a running deployment. The browser runner downloads locked dependencies before starting an isolated synthetic login fixture. The lab downloads the Webmin package and checks its hash. It installs only fixture packages, simulates reboot and checks certificate replacement, file permissions and rollback. The workflow has read-only repository permissions and no publishing step.
 
+## Beta.2 upgrade rehearsal
+
+After building the candidate with `bash tests/verify.sh`, download the published beta.2 image by digest. The test runs without network access, creates synthetic state with beta.2, and removes its disposable Docker volumes on exit.
+
+```sh
+docker pull nib101/multimin@sha256:330082617a2a125f37619ad81b3ab97cd599e38abb1d54e0f5e576370884064b
+python3 tests/upgrade.py multimin-test-app
+```
+
+Check sign-in with a one-time recovery code, certificate pins, encrypted credentials, notification preferences and Activity. The rehearsal also restores the old archive with both versions and compares a fresh candidate backup after restoring it into empty volumes.
+
 ## Private candidate rehearsal
 
 On the private repository's main branch, manually run **Verify Multimin** with **Retain verified images for private review** enabled. Each native runner packages its tested image after the Webmin checks. Download both artifacts within seven days. Reject the pair if either job fails. This workflow has no registry credentials or publishing step.
@@ -38,4 +49,4 @@ For local rehearsal, run `bash tools/candidate.sh multimin-test-app /absolute/ne
 
 ## Published installation example
 
-Keep the installation sections in README.md and [the Docker Hub description](docs/docker-hub.md) in sync. Use a published tag that both architectures can pull. On a disposable Docker host with port 8787 available, run `python3 tests/quickstart.py`. This checks the public example separately from the candidate image, creates temporary admin credentials, signs in, recreates the container and signs in again. It removes the temporary project and its volumes. After publishing documentation, compare the live Docker Hub description with docs/docker-hub.md. CI checks the repository copies only.
+Keep the installation sections in README.md and [the Docker Hub description](docs/docker-hub.md) in sync. Before publication, run `bash tests/verify.sh` followed by `MULTIMIN_TEST_CANDIDATE=1 python3 tests/quickstart.py`. This checks both documentation copies against the version in releases.py and substitutes the locally built image for the disposable test. Private CI uses this mode. After publication, verify the published tag on both architectures. On a disposable Docker host with port 8787 available, run `python3 tests/quickstart.py`. This checks the public example separately from the candidate image, creates temporary admin credentials, signs in, recreates the container and signs in again. It removes the temporary project and its volumes. After publishing documentation, compare the live Docker Hub description with docs/docker-hub.md. CI checks the repository copies only.

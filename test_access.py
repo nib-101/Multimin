@@ -322,6 +322,38 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post('/reboot/confirm',other,**data).status_code,409)
         self.assertEqual(self.post('/reboot/confirm',**data).status_code,202)
 
+    def test_docker_confirmation_uses_reviewed_settings(self):
+        self.host.update(status='Current',transport='Native RPC',token='abc')
+        self.login()
+        options=dict(restore=True,timeout=30)
+        plan=('before',{'a'*64:('db','first')})
+        with patch.object(app.maintenance,'review',return_value=plan):
+            for change in (None,dict(options,restore=False),dict(options,timeout=60)):
+                review=self.post('/reboot/review',ids=['lab'],docker=options).json
+                self.assertEqual(review['containers'],[['db']])
+                request=dict(ids=['lab'],nonce=review['nonce'],confirm=review['phrase'])
+                self.assertEqual(self.post('/reboot/confirm',docker=change,**request).status_code,409)
+                self.assertEqual(self.post('/reboot/confirm',docker=options,**request).status_code,409)
+            app.workers.submit.assert_not_called()
+            review=self.post('/reboot/review',ids=['lab'],docker=options).json
+            self.assertEqual(self.post('/reboot/confirm',ids=['lab'],docker=options,
+                             nonce=review['nonce'],confirm=review['phrase']).status_code,202)
+            app.workers.submit.assert_called_once_with(app.reboot_host,self.host,plan,options)
+
+    def test_recovery_requires_current_operation_and_acknowledgment(self):
+        checkpoint=dict(id='job',names={'b'*64:'web'},stage='Check Docker',before='boot',restore=True)
+        self.host.update(status='Current',transport='Native RPC',token='abc',dockerRecovery=checkpoint)
+        self.login()
+        visible=self.client.get('/state',base_url=self.url).json['hosts'][0]['dockerReview']
+        self.assertEqual(visible,dict(id='job',names=['web'],stage='Check Docker',restore=True))
+        self.assertEqual(self.post('/reboot/review',ids=['lab']).status_code,409)
+        for operation,confirm,status in [('other','REVIEWED',409),('job','',400),('job','REVIEWED',204)]:
+            self.assertIn('dockerRecovery',self.host)
+            response=self.post('/docker-recovery/confirm',id='lab',operation=operation,confirm=confirm)
+            self.assertEqual(response.status_code,status)
+        self.assertNotIn('dockerRecovery',self.host)
+        app.workers.submit.assert_not_called()
+
     def test_account_log_redaction(self):
         with self.assertLogs(app.app.logger,level='WARNING') as records:
             self.login(code='dummy-code')
@@ -383,7 +415,7 @@ class AccountTests(unittest.TestCase):
         next(iter(self.sessions.sessions.values()))['verified']-=601
         routes=[('/action',dict(op=op)) for op in ('install','trust','unpin','add','remove')]
         routes.extend((path,{}) for path in ('/renew/lab','/notifications','/notifications/test',
-                                             '/reboot/confirm','/privacy/confirm'))
+                                             '/reboot/confirm','/docker-recovery/confirm','/privacy/confirm'))
         for path,body in routes:
             with self.subTest(path=path,body=body):
                 result=self.post(path,**body)

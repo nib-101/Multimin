@@ -115,6 +115,28 @@ class NotificationTests(unittest.TestCase):
             self.a.acknowledge(key,action)
         self.assertFalse(self.plans())
 
+    def test_reboot_notifications(self):
+        event = dict(kind='Reboot',id='job',status='Reboot unconfirmed',time=100,outcome='Attention')
+        self.a.operation('pi',self.h,event)
+        job, = self.plans()
+        self.assertEqual(job[1],'Reboot needs attention')
+        self.a.acknowledge('pi',job[3])
+        self.assertFalse(self.plans())
+        event.update(id='done',status='Reboot confirmed',outcome='Completed')
+        self.a.operation('pi',self.h,event)
+        self.assertFalse(self.plans())
+        self.a.data['preferences']['rebootDone']=True
+        self.a.operation('pi',self.h,event)
+        self.assertEqual(self.plans()[0][1],'Reboot confirmed')
+
+    def test_old_preferences(self):
+        del self.a.data['preferences']['rebootAttention']
+        self.a.data['preferences']['reboot']=False
+        self.a.save()
+        restored = n.Notifications(self.path,self.cipher,{})
+        self.assertTrue(restored.enabled('pi','rebootAttention'))
+        self.assertFalse(restored.enabled('pi','reboot'))
+
     def test_daily_and_interval(self):
         now=int(datetime.fromisoformat('2026-01-03T12:00:00+00:00').timestamp())
         self.assertFalse(self.a.due(now))

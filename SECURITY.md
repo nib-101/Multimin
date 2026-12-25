@@ -4,7 +4,7 @@ Multimin is an experimental, single-administrator tool for a private management 
 
 ## Supported versions
 
-The current supported beta is 0.1.0-beta.2. During beta, security fixes target the newest published beta only. Development snapshots may change without notice.
+The current supported beta is 0.1.0-beta.3. During beta, security fixes target the newest published beta only. Development snapshots may change without notice.
 
 ## Reporting a security issue
 

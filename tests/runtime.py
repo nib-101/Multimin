@@ -47,6 +47,15 @@ finally:
     os.close(master)
     os.close(slave)
 
+# Simulate a process exit after stopping containers but before confirming boot.
+state_path=Path('/data/state.json')
+fixture,history=json.loads(state_path.read_text())
+checkpoint=dict(id='interrupted',before='old',names={'a'*64:'db'},restore=True,stage='Waiting for boot')
+fixture['paused']=dict(fixture['lab'],name='Paused',status='Rebooting',operation='interrupted',dockerRecovery=checkpoint)
+history.append(dict(id='interrupted',server='paused',time=int(time.time()),kind='Reboot',
+                    status='Rebooting',name='Paused',outcome='Running'))
+private_store.write_private(state_path,json.dumps([fixture,history]))
+
 env=dict(os.environ,MONITOR='1',KEY_FILE='/run/mm-secrets/key',
          PASSWORD_HASH_FILE='/run/mm-secrets/admin.hash')
 with subprocess.Popen(sys.argv[1:],env=env) as proc:
@@ -69,6 +78,8 @@ with subprocess.Popen(sys.argv[1:],env=env) as proc:
             time.sleep(.2)
         else:
             raise AssertionError('Background schedule did not complete')
+        assert state['paused']['dockerRecovery']==checkpoint
+        assert [e['status'] for e in events if e['kind']=='Reboot']==['Interrupted · verify manually']
         print('Packaged CLI, Gunicorn, health and scheduled offline check passed')
     finally:
         proc.terminate()

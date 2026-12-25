@@ -5,7 +5,7 @@ import os
 import re
 import time
 
-VERSION = '0.1.0-beta.2'
+VERSION = '0.1.0-beta.3'
 BUILD = os.getenv('MULTIMIN_BUILD','source')
 TAG = re.compile(r'v(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})(?:-beta\.([1-9]\d{0,7}))?',re.ASCII)
 

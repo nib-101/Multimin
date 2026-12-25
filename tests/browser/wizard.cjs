@@ -22,7 +22,7 @@ function totp(secret){
   await p.fill('[name=repeat]',password)
   await p.click('#createAdmin button')
   await p.fill('#signIn [name=password]',password)
-  await p.click('#signIn button')
+  await p.click('#signIn .primary')
   await p.click('#tourFactor')
   await p.click('#closeBtn')
   await p.waitForSelector('#tourFactor')

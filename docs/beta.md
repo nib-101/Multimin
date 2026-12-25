@@ -1,19 +1,22 @@
-# Multimin 0.1.0-beta.2
+# Multimin 0.1.0-beta.3
 
-[Release downloads](https://github.com/nib-101/Multimin/releases/tag/v0.1.0-beta.2)
+[Release downloads](https://github.com/nib-101/Multimin/releases/tag/v0.1.0-beta.3)
 
 I started Multimin because I kept signing into my Webmin servers one at a time to check for updates. I wanted one place to see what needed attention and choose what to install. I built it with a lot of help from AI coding tools, tried it on my own machines, and thought it might be useful to someone else who runs a small homelab.
 
-[Try the local demo](../README.md#try-the-demo) before connecting anything. Pick a package on Atlas, try a bulk update, then visit Certificates and practice recovering Orion's expired certificate. The servers and credentials in that walkthrough are fictional.
+## New in beta.3
 
-## New in beta.2
+For this update I focused on the question I usually have after restarting a server. Did everything come back?
 
-- Create your admin password in the browser with a one-time setup link. The remaining steps are optional. Existing installations go straight to sign-in.
-- Choose your session limits and optionally remember a private browser with HTTPS and two-factor authentication. Sensitive actions still require verification.
-- Check GitHub for Multimin releases, manually or daily, with optional Pushover alerts. Automatic checks are off by default.
-- Find clearer settings for server updates, notifications and Activity history.
+- See uptime and amber reboot reminders on Overview. Review one server or several, with a countdown and a chance to review again if the confirmation expires.
+- Optionally stop running Docker containers before a remote reboot. Multimin checks for a changed boot ID before starting the original containers that still need it. Previously stopped containers stay out of the plan.
+- Follow progress on Overview. Expand the reboot in Activity to see which containers are running and which passed Docker health checks.
+- Review interrupted reboots in Details. With Pushover enabled, attention alerts are on by default and successful reboot alerts are optional.
+- Sign in more smoothly with password managers. The verification code and recovery code now have separate fields.
 
-[Upgrade from beta.1](../README.md#installation) · [Back up first](guide.md#encrypted-backups-and-relocation)
+[Try the local demo](../README.md#try-the-demo) with the fictional Atlas server. [Read the reboot guide](guide.md#docker-assisted-reboots) before using it on a real machine. Docker can force a stop when its timer expires. Keep another way to reach the server, especially if it runs your VPN.
+
+[Upgrade from beta.1 or beta.2](../README.md#installation) · [Back up first](guide.md#encrypted-backups-and-relocation)
 
 ## What to expect
 

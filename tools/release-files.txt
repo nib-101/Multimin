@@ -21,6 +21,9 @@ docs/images/certificates.png
 docs/images/monitoring.png
 docs/images/multimin.svg
 docs/images/overview.png
+docs/images/reboot-activity.png
+docs/images/reboot.png
+maintenance.py
 native.py
 notifications.py
 perimeter.py
@@ -33,6 +36,7 @@ static/account.js
 static/activity.js
 static/amber.svg
 static/certs.js
+static/factor.js
 static/fleet.js
 static/index.html
 static/lagoon.svg
@@ -53,6 +57,7 @@ telemetry.py
 test_access.py
 test_app.py
 test_backup.py
+test_maintenance.py
 test_notifications.py
 test_privacy.py
 test_private_store.py
@@ -70,10 +75,12 @@ tests/browser/wizard.sh
 tests/lab/Dockerfile
 tests/lab/boot_fixture.py
 tests/lab/build.sh
+tests/lab/docker-fixture.sh
 tests/lab/packages.sh
 tests/lab/run.py
 tests/quickstart.py
 tests/runtime.py
+tests/upgrade.py
 tests/verify.sh
 tools/candidate.sh
 tools/export.py

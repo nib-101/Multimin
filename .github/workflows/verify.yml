@@ -27,10 +27,16 @@ jobs:
           persist-credentials: false
       - name: Check release file list
         run: python3 tools/export.py "$RUNNER_TEMP/candidate"
-      - name: Verify GitHub and Docker Hub quick start with the published image
-        run: python3 tests/quickstart.py
       - name: Build, run isolated tests and scan system and Python packages
         run: bash tests/verify.sh
+      - name: Verify GitHub and Docker Hub quick start
+        env:
+          MULTIMIN_TEST_CANDIDATE: ${{ github.event.repository.private && '1' || '0' }}
+        run: python3 tests/quickstart.py
+      - name: Verify upgrade and rollback with the published beta.2 image
+        run: |
+          docker pull nib101/multimin@sha256:330082617a2a125f37619ad81b3ab97cd599e38abb1d54e0f5e576370884064b
+          python3 tests/upgrade.py multimin-test-app
       - name: Browser sign-in and two-factor checks
         run: bash tests/browser/run.sh
       - name: First-run wizard

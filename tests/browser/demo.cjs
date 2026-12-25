@@ -57,6 +57,51 @@ async function check(engine) {
   await page.click('#historyBtn')
   await page.waitForSelector('#logRows details')
   assert.equal(await page.locator('#logRows details').filter({hasText:'Certificate renewed'}).count(),2)
+  await page.click('#fleet')
+  const atlas=page.locator('#servers tr').filter({hasText:'Atlas'})
+  await atlas.locator('.rebootBadge').click()
+  await page.check('#stopDocker')
+  await page.click('#reviewDocker')
+  await page.waitForSelector('#changeDocker')
+  assert.match(await page.innerText('#content'),/postgres, reverse-proxy/)
+  await page.fill('#rebootForm input','REBOOT 1 WITH DOCKER')
+  await page.click('#rebootForm .danger')
+  await page.waitForSelector('.rebootProgress')
+  await atlas.locator('.rebootProgress').waitFor({state:'hidden',timeout:22000})
+  await atlas.locator('.uptime').waitFor()
+  assert.equal(await atlas.locator('.rebootBadge').count(),0)
+  await page.click('#historyBtn')
+  await page.locator('#logRows > details').filter({hasText:'Reboot confirmed'}).locator(':scope > summary').click()
+  assert.match(await page.innerText('.rebootReport'),/2 of 2/)
+  assert.match(await page.innerText('.rebootReport'),/postgres/)
+  const longName='archive-'+ 'x'.repeat(80)
+  const sample={id:'reboot',kind:'Reboot',name:'Atlas',address:'atlas.example',time:1700000000,
+   duration:102,status:'Reboot confirmed',outcome:'Completed',packages:[],detail:'Stopping web, db, '+longName,
+   dockerResult:{stopped:['web','db',longName],requested:['db',longName],healthy:['web']}}
+  await page.route('**/activity',route=>route.fulfill({json:[sample,
+   {...sample,id:'skip',dockerResult:{stopped:['web']}}]}))
+  await page.click('#historyBtn')
+  const report=page.locator('[data-id="reboot"]')
+  await report.locator(':scope > summary').click()
+  assert.match(await report.innerText(),/1m 42s/)
+  assert.match(await report.innerText(),/3 of 3/)
+  await report.locator('[data-id="reboot-requested"] summary').click()
+  assert((await report.innerText()).includes(longName))
+  await page.fill('#logSearch','archive-')
+  assert(await page.isVisible('[data-id="reboot-requested"] ul'))
+  for(const width of [390,1280]){
+   await page.setViewportSize({width,height:844})
+   for(let mode=0;mode<2;mode++){
+    for(const name of ['Violet','Lagoon','Amber','Rose']){
+     await page.selectOption('#palette',name)
+     assert(await report.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth))
+    }
+    await page.click('#mode')
+   }
+  }
+  await page.fill('#logSearch','')
+  await page.click('[data-id="skip"] > summary')
+  assert.match(await page.innerText('[data-id="skip"]'),/Not checked/)
   await page.click('#settingsNav')
   await page.waitForSelector('#cfg-schedule')
   assert(await page.isDisabled('#saveAlerts'))

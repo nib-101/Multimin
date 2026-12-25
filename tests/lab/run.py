@@ -188,8 +188,39 @@ try:
     assert [p['name'] for p in installs[-1]['packages']]==['mm-beta']
     assert all(p['previous']=='1' and p['installed']=='2'
                for e in installs for p in e['packages'])
+    for name in targets:
+        docker('exec','-i',network+'-'+name,'sh','-ec',
+               'cat >/usr/bin/docker && chmod 755 /usr/bin/docker',
+               stdin=Path('tests/lab/docker-fixture.sh').read_text())
+    settings = dict(restore=True,timeout=30)
+    plan = feature('/reboot/review',dict(ids=ids,docker=settings))
+    assert plan['containers']==[['lab'],['lab']]
+    feature('/reboot/confirm',dict(ids=ids,docker=settings,nonce=plan['nonce'],confirm=plan['phrase']))
+    hosts = wait()
+    assert all(h['status']=='Current' for h in hosts), [h['status'] for h in hosts]
+    for name in targets:
+        docker('exec',network+'-'+name,'test','-f','/tmp/restored')
+    history = json.loads(docker('exec',network,'python','-c',
+                                client.replace("'/state'", "'/activity'"),stdin='\n'))
+    assert [e['dockerResult'] for e in history if 'dockerResult' in e]==[
+        dict(stopped=['lab'],requested=['lab'],healthy=[]) for _ in targets]
+    print('Verified assisted reboot on both simulated Docker hosts.',flush=True)
     first = hosts[0]
     node = network+'-one'
+    docker('exec',node,'touch','/tmp/refuse-stop')
+    request = dict(ids=[first['id']],docker=settings)
+    plan = feature('/reboot/review',request)
+    feature('/reboot/confirm',dict(request,nonce=plan['nonce'],confirm=plan['phrase']))
+    failed = wait()[0]
+    assert failed['status']=='Reboot cancelled'
+    recovery = dict(id=first['id'],operation=failed['dockerReview']['id'])
+    api(op='scan',ids=[first['id']])
+    assert wait()[0]['dockerReview']==failed['dockerReview']
+    report = feature('/docker-recovery/check',recovery)
+    assert report==dict(rebooted=False,containers=[dict(name='lab',status='Running')]),report
+    feature('/docker-recovery/confirm',dict(recovery,confirm='REVIEWED'))
+    assert 'dockerReview' not in api()[0]
+    print('Failed stop, unchanged boot, persistent reminder and review passed',flush=True)
     cert = feature('/certificate/'+first['id'], {})
     assert cert['pin']==pins['one']
     feature('/renew/'+first['id'], dict(pin=cert['pin'],inspection=cert['inspection'],confirm=first['address'],country='US'))

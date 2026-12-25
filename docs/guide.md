@@ -13,6 +13,7 @@
 | Check one server and choose updates | [First update](#operation) |
 | Fix a certificate warning | [Self-signed](#self-signed-webmin-certificates) · [Expired](#certificate-monitoring-and-renewal) |
 | Change how often you sign in | [Account settings](#admin-sign-in) |
+| Reboot a Docker host | [Review containers](#docker-assisted-reboots) · [Check the result](#reading-the-reboot-report) · [Recover](#when-a-reboot-needs-review) |
 | Watch services or containers | [Monitoring](#fleet-management-and-monitoring) |
 | Get phone alerts | [Pushover](#scheduled-checks-and-pushover) |
 | Find or clear past updates | [Activity](#activity-history-and-privacy) |
@@ -78,7 +79,7 @@ Sign in as `admin` using the password you chose during setup. Open **Settings �
 2. Scan the QR code in an authenticator app. Enter a six-digit code within five minutes.
 3. Save all eight recovery codes in a password manager. Each works once. Turning two-factor authentication on or off signs out your other sessions.
 
-**Lost your phone?** Use one recovery code with your password to sign in and a second to turn off two-factor authentication. Set it up again on your new phone. Keep at least two unused codes available.
+**Lost your phone?** Select **Use a recovery code instead**. Use one recovery code with your password to sign in and a second to turn off two-factor authentication. Set it up again on your new phone. Keep at least two unused codes available.
 
 ### Stay signed in on a private device
 
@@ -366,13 +367,55 @@ Disconnecting a server removes its active configuration, encrypted login and not
 
 Open Details → Groups, tags & services to assign a server to multiple groups and tags. Use Monitoring → Configure to search systemd and init services (up to eight) and Docker containers (up to 128 per host). Selections persist across searches. Enter an exact service name if discovery misses it. Service names are checked with Webmin’s init module. The default is webmin. Status reflects Webmin’s service state, not application-level availability.
 
+**Uptime** on Overview shows how long each server has been running. Hover over the time or open **Details** to see when it last started. Multimin estimates uptime between checks and shows a dash if the server is unreachable, rebooting or missing a reading from the last ten minutes.
+
 Monitoring samples registered native RPC servers every five minutes. It reads fixed Linux system files for OS, kernel, CPU counters, available memory, uptime and boot time and uses Webmin for local filesystem totals. Containers may report host metrics. Missing measurements are shown as unknown. The sample timestamp indicates freshness.
 
 Discovery uses fixed read-only commands through Webmin native RPC. It requires access to the init module and its command helper. The Docker CLI, timeout utility and access to the local Docker Engine must be available to Webmin. No Docker socket mount or new network listener is needed. Opening Configure queries both inventories. Periodic monitoring only queries Docker on hosts with selected containers, using one listing per sample. A container is tracked by name across recreations. Running reflects process state, while Healthy, Starting and Unhealthy reflect configured Docker health checks. Missing means a completed listing omitted the saved name. Unknown means Docker could not be queried reliably. No automatic restarts are performed.
 
 On Overview, group and tag filters intersect with search. Package comparisons use the checked servers, or all visible servers if none are checked. Enter the exact APT name to compare installed versions. Security only uses Webmin’s security flag from a fresh update check. Multimin checks the flag again before installation. Repositories that omit this flag may have unclassified security fixes. APT can resolve additional dependencies.
 
-Reboot selected requires explicit selection, a successful native check and a single-use confirmation within 90 seconds. Servers can go offline simultaneously. The worker requires a boot ID before sending one reboot request and polls for a changed boot ID for about five minutes. Check Activity and verify locally if unconfirmed. The lab substitutes a marker command for Webmin’s reboot command and does not exercise physical restarts.
+Select the amber reboot count on Overview to filter the list. Select it again to clear the filter. The count follows your search, group and tag filters. A server can have all available packages installed and still need a reboot.
+
+Select **Reboot required** in a server row or **Review reboot** in Details to review that server alone. You’ll still need to type the confirmation phrase. For a group, select the servers and use **Reboot selected**.
+
+Reboot selected requires explicit selection, a successful native check and a single-use confirmation within 90 seconds. The countdown shows how much time remains. If it runs out while the confirmation is open, Multimin records **Reboot confirmation expired** in Activity. Choose **Review again** to refresh the list and keep your choices. Type the phrase again to confirm. Servers can go offline simultaneously. The worker requires a boot ID before sending one reboot request and polls for a changed boot ID for about five minutes. Check Activity and verify locally if unconfirmed. The lab substitutes a marker command for Webmin’s reboot command and does not exercise physical restarts.
+
+### Docker-assisted reboots
+
+**Try it first in the [demo](../README.md#try-the-demo).** Click **Reboot required** on Atlas. Select **Stop running Docker containers before reboot** and leave automatic startup checked. Choose **Review containers**. You should see `postgres` and `reverse-proxy`. The backup container is already stopped, so it stays out of the list.
+
+![Reviewing two containers on the fictional Atlas server with 90 seconds to confirm](images/reboot.png)
+
+Type the displayed phrase and confirm. The demo takes about 15 seconds. In **Activity**, expand **Reboot confirmed**. The proxy came up without a start request, and Multimin asked Docker to start the database. Both are running. Only the proxy has a health check. A running database may still be getting ready to accept connections.
+
+**On a real server**, start with one machine you can reach directly. The Webmin account needs permission to reboot and run Docker commands. Multimin uses the Docker CLI on the target through native Webmin RPC. Keep the Docker socket out of Multimin’s own Compose file.
+
+Leave **Stop running Docker containers before reboot** unchecked for a normal reboot. To use it, select up to six remote Docker servers, choose a stop timeout and select **Review containers**. Check each name before typing the confirmation phrase. The stop timer applies to each container. Choose 15, 30 (default), 60 or 120 seconds. Docker asks the containers to stop together and forces any still running to stop when their time runs out. If they all finish earlier, Multimin can proceed sooner. Consider extra time for databases to save their work. This timer is separate from the 90 seconds you have to confirm. Servers proceed independently.
+
+Watch the amber indicator on Overview for progress as Multimin stops containers, waits for the server and checks Docker. Brief steps can finish between screen updates.
+
+Keep **Start them again after reboot** checked to start the same containers once Multimin confirms the reboot. Multimin skips containers Docker already started and leaves previously stopped containers alone. It waits up to about two minutes for Docker and container health checks. Clearing this option still allows Docker’s own restart policies to run.
+
+Use this only if you have another way to reach the server. Stopping a VPN or proxy can leave the server running with containers down. Multimin uses the local Docker socket on each target through Webmin. It requires 1–64 running containers per server and blocks its own host, paused or restarting containers, auto-removing containers and Swarm tasks. It doesn't run Compose or manage dependency order.
+
+If a stop fails, Multimin cancels that server’s reboot and tries to restart containers it can confirm it stopped. If the connection drops, check **Activity** and the server console before trying again. An interrupted operation may need manual recovery.
+
+### Reading the reboot report
+
+Open **Activity**, filter by **Reboot**, then expand the event. Select a container count to see the names. **Original log** shows the sequence of events. Earlier records may only show the log if there isn’t enough information to build a summary.
+
+- **Running without a start request** means Multimin found the container running without asking Docker to start it. Docker restart policies are one possible reason.
+- **Start requested by Multimin** lists the containers Multimin asked Docker to start. The running count shows the result.
+- **No health check configured** means Docker reported a running process. Check the application itself before relying on it.
+
+### When a reboot needs review
+
+If you see **Check Docker in Details**, open **Details → Check Docker → Check now**. This reads the boot ID and the current status of each original container. A new container with the same name counts as a replacement. A changed boot ID means the server restarted since the attempt. It doesn’t tell you what triggered the restart.
+
+Verify the services on the server and handle any missing or unhealthy containers. Then check the acknowledgment box and choose **Clear reminder**. Clearing the reminder records your review in Activity. It doesn't change anything on the server. Choose **Review later** if you’re unsure. Another reboot through Multimin is blocked until you clear the reminder.
+
+The reminder survives update scans and Multimin restarts. Multimin keeps the original container names, IDs and boot ID with the server until the reminder is cleared or the server is removed. Clearing Activity alone leaves the reminder in place. Multimin won’t replay an interrupted reboot or repeat a start request after a lost response.
 
 Certificates → Enable browser alerts requests permission for local notifications. Keep the dashboard open on HTTPS or localhost. The selected warning window, 14-day, 7-day and expired stages trigger once per certificate and stage in that browser. An in-app banner remains available without notification permission.
 
@@ -387,6 +430,8 @@ Once a failure is detected, the production monitor retries the TLS handshake abo
 You can schedule software update checks for your Webmin servers without setting up alerts. Under **Settings → Server update checks**, choose a schedule and select **Save checks and alerts**. This never installs updates.
 
 **Want phone alerts?** In **Pushover**, enter your application token and user key. Choose **minimal alerts** to keep server names, update counts and your dashboard link out of messages. Enable Pushover, choose **Notification rules**, save and send a test. Tests send a real message even during quiet hours.
+
+With Pushover enabled, **Reboot needs attention** is on by default for failed or interrupted reboots. **Reboot confirmed** is optional. Both apply to ordinary and Docker-assisted reboots. A reboot with an unresolved Docker check triggers the attention alert. If you leave startup to Docker, confirmation covers only the reboot.
 
 ### Schedule and delivery details
 

@@ -32,11 +32,12 @@ async function restoreLogin(){
   if(!locked&&!document.hidden)await button.onclick()
  }catch{ /* Password sign-in remains available. */ }
 }
+setupCodeField(form,false)
 restoreLogin()
 
 form.onsubmit=async e=>{
  e.preventDefault()
- const note=document.querySelector('#result'),button=form.querySelector('button')
+ const note=document.querySelector('#result'),button=form.querySelector('.primary')
  button.disabled=true
  note.textContent='Signing in…'
  try{

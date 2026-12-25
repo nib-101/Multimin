@@ -17,8 +17,9 @@ CATEGORIES = {
     'service':'Service stopped', 'serviceUp':'Service recovered',
     'docker':'Container stopped or unhealthy', 'dockerUp':'Container recovered',
     'expiring':'Certificate expiring soon', 'expired':'Certificate expired',
+    'rebootAttention':'Reboot needs attention', 'rebootDone':'Reboot confirmed',
     'renewal':'Certificate renewal needs attention'}
-DEFAULTS = {k:k in ('updates','security','failed','reboot','expiring','expired','renewal')
+DEFAULTS = {k:k in ('updates','security','failed','reboot','expiring','expired','renewal','rebootAttention')
             for k in CATEGORIES}
 BASE = dict(checkDaily=False,releasePush=False,enabled=False, minimal=True, device='', sound='', url='', schedule='manual', daily='08:00',
             zone='UTC', quiet=False, start='22:00', end='07:00', threshold=2, days=30)
@@ -79,6 +80,8 @@ class Notifications:
     def __init__(self, path, cipher, environ=None):
         self.path, self.cipher = path, cipher
         self.data = private_store.read_json(path,{}) if path else {}
+        if 'preferences' in self.data:
+            self.data['preferences'] = {**DEFAULTS, **self.data['preferences']}
         env = os.environ if environ is None else environ
         self.managed = {k:env[v] for k,v in ENV.items() if env.get(v)}
         for name in ('token','user'):
@@ -120,7 +123,7 @@ class Notifications:
     def public(self):
         return dict(deliveryPaused=self.data.get('deliveryPaused'),settings={k:self.config[k] for k in BASE}, managed=list(self.managed),
                     stored={k:bool(self.managed.get(k) or self.data.get(k)) for k in ('token','user')},
-                    labels=CATEGORIES, preferences=self.data.get('preferences',DEFAULTS),
+                    labels=CATEGORIES, preferences=self.data.get('preferences',DEFAULTS).copy(),
                     overrides=self.data.get('overrides',{}), next=self.data.get('next'),
                     last=self.data.get('last'), revision=self.revision)
 
@@ -215,6 +218,11 @@ class Notifications:
         if kind in ('Install','Reboot','Certificate'):
             st['maintenance'] = event['time']+300
         category = None
+        if kind=='Reboot':
+            if outcome=='Attention':
+                category = 'rebootAttention'
+            elif event['status']=='Reboot confirmed':
+                category = 'rebootDone'
         if kind=='Install':
             category = 'installed' if outcome=='Verified' else 'failed'
         if kind=='Certificate' and outcome=='Attention':

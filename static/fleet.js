@@ -107,8 +107,8 @@ function fleetActions(targets,ready){
  $('#compare').onclick=()=>comparePackages(targets)
  const explicit=visible.filter(h=>selected.has(h.id))
  $('#restart').textContent='Reboot selected'+(explicit.length?' ('+explicit.length+')':'')
- $('#restart').disabled=!explicit.length||explicit.some(h=>busy(h)||offline(h))
- $('#restart').title=explicit.some(offline)?'Deselect unreachable servers before rebooting':'Select servers to reboot'
+ $('#restart').disabled=!explicit.length||explicit.some(h=>busy(h)||offline(h)||h.dockerReview)
+ $('#restart').title=explicit.some(h=>h.dockerReview)?'Review Docker in Server details first':explicit.some(offline)?'Deselect unreachable servers before rebooting':'Select servers to reboot'
  $('#restart').onclick=()=>reviewReboot(explicit)
 }
 function comparePackages(list){
@@ -129,30 +129,119 @@ function comparePackages(list){
   finally{f.querySelector('button').disabled=false}
  }
 }
-async function reviewReboot(list){
- const ids=list.map(h=>h.id)
+async function reviewReboot(list,docker=null,source=null){
+ const ids=list.map(h=>h.id), single=ids.length===1
  try{
-  const plan=await fleetRequest('/reboot/review',{ids})
+  const plan=await fleetRequest('/reboot/review',{ids,docker})
+  if(source&&(!dialog.open||!source.isConnected))return
+  const warning=single?`Only ${escapeHTML(list[0].name)} will reboot.`:`All ${ids.length} servers may go offline together.`
   show(`<h2>Confirm system reboot</h2>
-   <p class="warning">${demo?'Simulated only.':'These machines may go offline together. Running jobs and connections will be interrupted.'}</p>
-   ${list.map((h,i)=>`<p><strong>${escapeHTML(h.name)}</strong> · ${escapeHTML(plan.addresses[i])}${reboot(h)}</p>`).join('')}
-   <form id="rebootForm"><label>Type <strong>${escapeHTML(plan.phrase)}</strong> within 90 seconds<input required name="confirm" autocomplete="off"></label>
-   <button class="danger" disabled>Reboot ${ids.length} now</button> <button type="button" id="cancelReboot">Cancel</button></form>`)
+   <p class="warning">${demo?'Simulation only. No servers or containers will be changed.':warning+' Running jobs and connections will be interrupted.'}</p>
+   ${list.map((h,i)=>`<p><strong>${escapeHTML(h.name)}</strong> · ${escapeHTML(plan.addresses[i])}${reboot(h)}</p>
+    ${docker?`<div>Containers to stop (${plan.containers[i].length})</div><p style="overflow-wrap:anywhere">${plan.containers[i].map(escapeHTML).join(', ')}</p>`:''}`).join('')}
+   ${docker?`<p>Docker will force any remaining containers to stop after ${docker.timeout} seconds. ${docker.restore?'Multimin will start listed containers still stopped after reboot.':'Multimin will leave startup to Docker.'} Docker restart policies still apply.</p>
+    <p class="warning">Stopping a VPN or proxy could cut off access before reboot. Have console access ready.</p>
+    <button id="changeDocker">Change options</button>`:ids.length>6?'<p>Select up to six servers for Docker options.</p>':`
+    <label><input type="checkbox" id="stopDocker"> Stop running Docker containers before reboot</label>
+    <div id="dockerOptions" hidden>
+     <p>For remote Docker hosts only. Multimin can’t stop its own host’s containers.</p>
+     <label><input type="checkbox" id="restoreDocker" checked> Start them again after reboot</label>
+     <label>How long should Docker wait for each container to shut down? <select id="stopSeconds"><option>15</option><option selected>30</option><option>60</option><option>120</option></select> seconds</label>
+     <p>Docker stops containers together. If they all finish sooner, the reboot can proceed right away. Docker forces any remaining containers to stop when time runs out.</p>
+     <p>Allow extra time for databases and other apps that need to save their work.</p>
+     <button id="reviewDocker">Review containers</button> <button id="cancelDocker">Cancel</button>
+    </div>`}
+   <form id="rebootForm"><p id="rebootTimer" role="timer"></p><label>Type <strong>${escapeHTML(plan.phrase)}</strong> within 90 seconds<input required name="confirm" autocomplete="off"></label>
+   <button class="danger" disabled>Reboot ${single?'server':ids.length+' servers'} now</button> <button type="button" id="retryReboot" hidden>Review again</button> <button type="button" id="cancelReboot">Cancel</button></form>`)
   const form=$('#rebootForm'), confirm=form.elements.confirm, button=form.querySelector('button')
+  const toggle=$('#stopDocker'), review=$('#reviewDocker')
+  const timer=$('#rebootTimer'), retry=$('#retryReboot')
+  const deadline=Date.now()+plan.seconds*1000
+  let submitting=false,expired=false
+  function expire(){
+   expired=true
+   confirm.disabled=button.disabled=true
+   confirm.value=''
+   button.hidden=true
+   retry.hidden=false
+   timer.textContent='Confirmation expired. Nothing was stopped or restarted.'
+  }
+  async function tick(){
+   if(!form.isConnected||!dialog.open||submitting||expired)return
+   const left=Math.ceil((deadline-Date.now())/1000)
+   if(left>0){
+    timer.textContent='Time left · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+    setTimeout(tick,250)
+   }else if(form.hidden){
+    setTimeout(tick,500)
+   }else{
+    expire()
+    try{
+     const result=await fleetRequest('/reboot/expire',{ids,nonce:plan.nonce})
+     if(result?.remaining&&form.isConnected&&dialog.open){
+      setTimeout(()=>{expired=false;tick()},Math.ceil(result.remaining*1000))
+     }
+    }catch(err){timer.textContent+=' Could not verify the Activity entry.'}
+   }
+  }
+  retry.onclick=async()=>{
+   retry.disabled=true
+   await reviewReboot(list,docker,retry)
+   retry.disabled=false
+  }
+  tick()
+  if(toggle){
+   $('#cancelDocker').onclick=()=>dialog.close()
+   toggle.onchange=()=>{
+    form.hidden=toggle.checked
+    $('#dockerOptions').hidden=!toggle.checked
+    button.disabled=true
+    confirm.value=''
+   }
+   review.onclick=async()=>{
+    const options={restore:$('#restoreDocker').checked,timeout:Number($('#stopSeconds').value)}
+    const controls=[review,toggle,$('#restoreDocker'),$('#stopSeconds')]
+    controls.forEach(el=>el.disabled=true)
+    review.textContent='Checking Docker…'
+    await reviewReboot(list,options,review)
+    controls.forEach(el=>el.disabled=false)
+    review.textContent='Review containers'
+   }
+  }
+  if(docker)$('#changeDocker').onclick=async e=>{
+   button.disabled=confirm.disabled=e.target.disabled=true
+   await reviewReboot(list,null,e.target)
+   if($('#stopDocker')){
+    $('#stopDocker').click()
+    $('#restoreDocker').checked=docker.restore
+    $('#stopSeconds').value=docker.timeout
+   }
+  }
   $('#cancelReboot').onclick=()=>dialog.close()
   confirm.oninput=()=>button.disabled=confirm.value!==plan.phrase
   form.onsubmit=async e=>{
    e.preventDefault()
-   if(button.disabled)return
+   if(button.disabled||form.hidden||expired||submitting)return
+   submitting=true
    button.disabled=true
+   if(toggle)toggle.disabled=true
+   if(docker)$('#changeDocker').disabled=true
    try{
-    await fleetRequest('/reboot/confirm',{ids,nonce:plan.nonce,confirm:confirm.value})
+    await fleetRequest('/reboot/confirm',{ids,docker,nonce:plan.nonce,confirm:confirm.value})
     selected.clear()
-   }catch(err){alert(err.message)}
+   }catch(err){
+    if(err.message==='Reboot confirmation expired. Review again.'){
+     expire()
+     if(toggle)toggle.disabled=false
+     if(docker&&$('#changeDocker'))$('#changeDocker').disabled=false
+     return
+    }
+    alert(err.message)
+   }
    dialog.close()
    await refresh()
   }
- }catch(err){alert(err.message)}
+ }catch(err){if(!source||dialog.open&&source.isConnected)alert(err.message)}
 }
 function gauge(label,value){
  return `<div>${label}<strong>${value==null?'—':value+'%'}</strong>
@@ -252,5 +341,46 @@ function bindRetry(root,h){
   if(dialog.open)dialog.close()
   try{await fleetRequest('/retry/'+h.id)}catch(e){alert(e.message)}
   await refresh()
+ }
+}
+
+function reviewDockerRecovery(host){
+ const review=host.dockerReview
+ const request={id:host.id,operation:review.id}
+ show(`<h2>Check Docker on ${escapeHTML(host.name)}</h2>
+  <p class="warning">${escapeHTML(review.stage)}</p>
+  <p>Before the reboot attempt, these containers were running.</p>
+  <p style="overflow-wrap:anywhere">${review.names.map(escapeHTML).join(', ')}</p>
+  <p>${review.restore?'Automatic startup was requested.':'Startup was left to Docker.'} Check the server console if anything is missing.</p>
+  <button id="checkDocker">Check now</button>
+  <p>This only reads the boot ID and container status. It won’t restart anything.</p>
+  <div id="dockerReport" role="status"></div>
+  <label><input type="checkbox" id="verifiedDocker"> I’ve checked the server and handled any remaining issues.</label>
+  <p><button id="clearDocker" disabled>Clear reminder</button> <button id="laterDocker">Review later</button></p>`)
+ const check=$('#checkDocker'), clear=$('#clearDocker'), verified=$('#verifiedDocker'), report=$('#dockerReport')
+ $('#laterDocker').onclick=()=>dialog.close()
+ verified.onchange=()=>clear.disabled=!verified.checked
+ check.onclick=async()=>{
+  check.disabled=verified.disabled=clear.disabled=true
+  verified.checked=false
+  report.textContent='Checking…'
+  try{
+   const result=await fleetRequest('/docker-recovery/check',request)
+   report.innerHTML=`<p class="warning">${result.rebooted?'The server has rebooted since the attempt.':'No reboot detected since the attempt.'}</p>
+    <ul>${result.containers.map(row=>`<li>${escapeHTML(row.name)} · ${escapeHTML(row.status)}</li>`).join('')}</ul>`
+  }catch(err){report.textContent=err.message}
+  finally{check.disabled=verified.disabled=false}
+ }
+ clear.onclick=async()=>{
+  if(!verified.checked)return
+  check.disabled=verified.disabled=clear.disabled=true
+  try{
+   await fleetRequest('/docker-recovery/confirm',{...request,confirm:'REVIEWED'})
+   if(clear.isConnected)dialog.close()
+   await refresh()
+  }catch(err){
+   report.textContent=err.message
+   check.disabled=verified.disabled=clear.disabled=false
+  }
  }
 }

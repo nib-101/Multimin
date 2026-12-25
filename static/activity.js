@@ -1,3 +1,38 @@
+function activityDuration(seconds){
+ const minutes=Math.floor(seconds/60), rest=seconds%60
+ return minutes?minutes+'m'+(rest?' '+rest+'s':''):rest+'s'
+}
+
+function rebootReport(event,opened){
+ const {stopped,requested,healthy}=event.dockerResult
+ const row=(label,value)=>`<div class="rebootLine"><span>${label}</span><strong>${escapeHTML(value)}</strong></div>`
+ function expand(key,title,body){
+  const id=event.id+'-'+key
+  return `<details data-id="${escapeHTML(id)}" ${opened.has(id)?'open':''}><summary>${title}</summary>${body}</details>`
+ }
+ function group(key,label,names){
+  if(names.length<2)return row(label,names[0]||'None')
+  return expand(key,row(label,names.length+' containers'),
+   '<ul>'+names.map(name=>'<li>'+escapeHTML(name)+'</li>').join('')+'</ul>')
+ }
+ const lines=[group('stopped','Containers stopped',stopped),row('System reboot','Confirmed')]
+ if(requested){
+  const independent=stopped.filter(name=>!requested.includes(name))
+  lines.push(group('independent','Running without a start request',independent),
+             group('requested','Start requested by Multimin',requested),
+             row('Running after reboot',stopped.length+' of '+stopped.length))
+  if(healthy){
+   if(healthy.length)lines.push(group('healthy','Passed Docker health checks',healthy))
+   const unchecked=stopped.filter(name=>!healthy.includes(name))
+   if(unchecked.length)lines.push(group('unchecked','No health check configured',unchecked))
+  }
+ }else{
+  lines.push(row('Container startup','Left to Docker'),row('Running after reboot','Not checked'))
+ }
+ if(event.detail)lines.push(expand('log','Original log','<p>'+escapeHTML(event.detail)+'</p>'))
+ return '<div class="rebootReport">'+lines.join('')+'</div>'
+}
+
 async function openHistory(server=''){
  switchPage('historyBtn')
  $('#historyPage').innerHTML=`<section><div class="eyebrow">FLEET HISTORY</div>
@@ -11,7 +46,7 @@ async function openHistory(server=''){
     <option value="Install">Package installs</option><option value="Check">Update checks</option>
     <option>Notification</option><option>Connection</option><option>Reboot</option><option>Certificate</option><option>Server</option><option>Legacy</option></select>
    <select id="logOutcome" aria-label="Filter by outcome"><option value="">All outcomes</option>
-    <option>Verified</option><option>Completed</option><option>Running</option><option>Attention</option><option>Legacy</option></select>
+    <option>Verified</option><option>Completed</option><option>Running</option><option>Attention</option><option>Expired</option><option>Legacy</option></select>
    <label>From <input type="date" id="logFrom"></label><label>To <input type="date" id="logTo"></label>
   </div>
   <div class="logTools"><h2>Events</h2><span></span><button id="logReset">Reset filters</button></div>
@@ -47,11 +82,11 @@ async function openHistory(server=''){
    return `<details data-id="${escapeHTML(e.id)}" ${opened.has(e.id)?'open':''}>
     <summary><em class="${tone}">${escapeHTML(badge)}</em><strong>${escapeHTML(e.name)}</strong> · ${escapeHTML(title)}
     ${summary?'<div class="logNames">'+summary+'</div>':''}
-    <small>${time(e.time)} · ${escapeHTML(e.kind)}${e.duration!=null?' · '+e.duration+'s':''}</small></summary>
+    <small>${time(e.time)} · ${escapeHTML(e.kind)}${e.duration!=null?' · '+activityDuration(e.duration):''}</small></summary>
     ${e.kind==='Legacy'?'<p>Earlier status record. Package details weren’t recorded.</p>':''}
     ${e.address?'<small>'+escapeHTML(e.address)+'</small>':''}
     ${e.securityOnly?'<small>Security updates only</small>':''}
-    ${e.detail?'<p class="warning">'+escapeHTML(e.detail)+'</p>':''}
+    ${e.dockerResult?rebootReport(e,opened):e.detail?'<p class="warning">'+escapeHTML(e.detail)+'</p>':''}
     ${packages.length?`<div class="panel"><table><thead><tr><th>Package</th><th>Previous</th><th>Requested</th><th>Installed</th></tr></thead>
      <tbody>${e.packages.map(p=>`<tr><td>${escapeHTML(p.name)}</td><td>${escapeHTML(p.previous||'—')}</td><td>${escapeHTML(p.target||'—')}</td><td>${escapeHTML(p.installed||'—')}${p.verified?' ✓':''}</td></tr>`).join('')}</tbody></table></div>`:''}
     ${e.reported?.length?'<p>Reported by Webmin · '+escapeHTML(e.reported.join(', '))+'</p>':''}

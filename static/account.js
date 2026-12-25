@@ -9,7 +9,7 @@ window.fetch=async(...args)=>{
   if(verifying)return new Response('Finish the open confirmation first.',{status:409})
   verifying=true
   try{
-   if(!await confirmIdentity())return new Response('Cancelled. No changes were made.',{status:409})
+   if(!await confirmIdentity(response.headers.get('X-Multimin-Factor')!=='0'))return new Response('Cancelled. No changes were made.',{status:409})
    authGeneration++
    response=await originalFetch(...args)
   }finally{verifying=false}
@@ -67,15 +67,16 @@ function factorDialog(enabled,onEnabled){
  const heading=enabled?'Disable two-factor authentication':'Set up two-factor authentication'
  show(`<h2>${heading}</h2><p>Confirm your password. Changing two-factor settings will sign out other sessions.</p>
  <form id="factorForm" method="post">
- <label>Admin password<input type="password" name="password" required autocomplete="current-password"></label>
- ${enabled?'<label>Authenticator or recovery code<input required name="code" autocomplete="one-time-code"></label>':''}
+ <label>Username<input name="username" autocomplete="username" value="admin" readonly></label>
+   <label>Admin password<input type="password" name="password" required autocomplete="current-password"></label>
+ ${enabled?'<div class="codeField"></div>':''}
  <button class="primary">${enabled?'Disable two-factor authentication':'Continue'}</button>
  <p role="alert"></p></form>`)
  function bind(op,next){
   const f=$('#factorForm')
   f.onsubmit=async e=>{
    e.preventDefault()
-   const b=f.querySelector('button')
+   const b=f.querySelector('.primary')
    b.disabled=true
    try{
     const result=await accountRequest(op,Object.fromEntries(new FormData(f)))
@@ -97,6 +98,7 @@ function factorDialog(enabled,onEnabled){
    finally{b.disabled=false}
   }
  }
+ setupCodeField($('#factorForm'))
  bind(enabled?'disable':'enroll',data=>{
   if(enabled){dialog.close();accountPanel();return}
   content.innerHTML=`<h2>Connect an authenticator</h2>
@@ -122,19 +124,21 @@ function factorDialog(enabled,onEnabled){
  })
 }
 
-function confirmIdentity(){
+function confirmIdentity(withFactor){
  return new Promise(resolve=>{
   const box=document.createElement('dialog')
-  box.innerHTML=`<div class="panel"><h2>Confirm your identity</h2>
-   <p>Sign in again to continue this action. Your selection stays open.</p>
-   <form method="post"><label>Admin password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
-   <label>Authenticator or recovery code<input name="code" autocomplete="one-time-code" placeholder="Only if two-factor is enabled"></label>
+  box.innerHTML=`<h2>Confirm your identity</h2>
+   <p>Verify your sign-in to continue. Your selection stays open.</p>
+   <form method="post"><label>Username<input name="username" autocomplete="username" value="admin" readonly></label>
+   <label>Admin password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+   ${withFactor?'<div class="codeField"></div>':''}
    <p role="alert"></p><button class="primary">Confirm and continue</button>
-   <button type="button">Cancel</button></form></div>`
+   <button type="button" class="cancelVerify">Cancel</button></form>`
   document.body.append(box)
   const form=box.querySelector('form')
   box.onclose=()=>{box.remove();resolve(box.returnValue==='confirmed')}
-  form.querySelector('[type=button]').onclick=()=>box.close()
+  setupCodeField(form)
+  form.querySelector('.cancelVerify').onclick=()=>box.close()
   form.onsubmit=async e=>{
    e.preventDefault()
    const button=form.querySelector('.primary')

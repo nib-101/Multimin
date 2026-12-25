@@ -1,7 +1,7 @@
 ![Multimin — One dashboard for your Webmin servers](docs/images/multimin.svg)
 
 <p align="center">
-  <strong>Beta 0.1.0-beta.2</strong> &nbsp; · &nbsp; Docker &nbsp; · &nbsp; AMD64 + ARM64 &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
+  <strong>Beta 0.1.0-beta.3</strong> &nbsp; · &nbsp; Docker &nbsp; · &nbsp; AMD64 + ARM64 &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
 </p>
 <p align="center">
   <a href="#try-the-demo">Try the demo</a> &nbsp; · &nbsp; <a href="#installation">Installation</a> &nbsp; · &nbsp; <a href="docs/guide.md">Operator guide</a> &nbsp; · &nbsp; <a href="SECURITY.md">Security</a>
@@ -11,7 +11,7 @@ I built Multimin because checking for updates in my homelab meant opening one We
 
 This is my first time sharing a project like this. I vibe coded much of it with AI help, and I use it on my own servers. If you’ve ever lost track of which machine you just updated, I hope it helps you too.
 
-![Fleet overview in Violet dark mode. Atlas and Cedar have updates available, and Cedar also has a reboot flag.](docs/images/overview.png)
+![Fleet overview in Violet dark mode. Uptime is visible for each server and Atlas needs a reboot.](docs/images/overview.png)
 
 *All screenshots use fictional servers. The reboot flag shows what Webmin reports now. It can change after an update.*
 
@@ -20,8 +20,17 @@ This is my first time sharing a project like this. I vibe coded much of it with 
 1. **Find the right machines.** Filter by group or tag, then check the visible servers. Schedule future checks if you’d like a heads-up through Pushover.
 2. **Choose what to install.** Compare package versions, select individual updates, or narrow the list to packages Webmin marks as security updates. Review the selection for each machine before starting a bulk install.
 3. **Check the result.** See which versions Webmin reports afterward, look for services that haven’t come back, and search Activity for what changed. Reboots require a separate confirmation.
+4. **Reboot when you’re ready.** Select the amber badge to review one server, or select several machines together. If you run Docker, you can review the running containers and choose whether Multimin should stop them and bring them back.
 
 Scheduled checks never install packages. APT resolves versions and dependencies at install time.
+
+## New in beta.3 · Rebooting a Docker host
+
+I used to keep two custom commands in Webmin, one to stop my containers before a reboot and another to start them afterward. I wanted to know which containers actually came back. Now I can check that in Activity.
+
+![Simulated Atlas reboot in Activity. Both containers are running. One passed a Docker health check and the other has no check configured.](docs/images/reboot-activity.png)
+
+Docker assistance is optional. It uses Webmin on the remote server and leaves previously stopped containers alone. If the server runs your VPN or proxy, have another way to reach it before stopping anything. [See how it works and what to do if a reboot stalls](docs/guide.md#docker-assisted-reboots).
 
 ## A closer look
 
@@ -56,7 +65,7 @@ Search by server, package or version. Export a daily summary or a detailed CSV, 
 
 ## Try the demo
 
-[Compose starter](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.2/multimin-0.1.0-beta.2-install.zip) · [Source and license materials](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.2/multimin-0.1.0-beta.2-redistribution.zip) · [Docker Hub](https://hub.docker.com/r/nib101/multimin)
+[Compose starter](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.3/multimin-0.1.0-beta.3-install.zip) · [Source and license materials](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.3/multimin-0.1.0-beta.3-redistribution.zip) · [Docker Hub](https://hub.docker.com/r/nib101/multimin)
 
 **Prebuilt image** · Extract the Compose starter into a new folder, then run `docker compose --profile preview up -d demo` there. For a real installation, follow the included INSTALL.md.
 
@@ -65,12 +74,18 @@ Search by server, package or version. Export a daily summary or a detailed CSV, 
 With Git, Docker and the Docker Compose plugin installed, run these commands on your computer. The demo uses simulated servers and requires no Webmin credentials.
 
 ```sh
-git clone --branch v0.1.0-beta.2 https://github.com/nib-101/Multimin.git
+git clone --branch v0.1.0-beta.3 https://github.com/nib-101/Multimin.git
 cd Multimin
 docker compose --profile preview up -d --build demo
 ```
 
-Open [127.0.0.1:8788](http://127.0.0.1:8788). Try selecting a few packages and running a simulated update. Under **Certificates**, inspect **Atlas** to practice renewal or **Orion** to recover an expired certificate using a sample fingerprint. Check **Activity** for the result. All certificate changes are simulated. Restart the demo container to reset the examples. Keep this unauthenticated preview on loopback.
+Open [127.0.0.1:8788](http://127.0.0.1:8788). Everything in the demo is simulated. Keep this preview on loopback because it has no login.
+
+- **Try a reboot.** On Atlas, select **Reboot required**, enable **Stop running Docker containers before reboot**, then choose **Review containers**. Type the phrase shown and confirm. Watch the amber indicator, then open **Activity → Reboot confirmed** to see which containers came back.
+- **Try an update.** Select a few packages on Nova. Check Activity afterward to compare versions.
+- **Try a certificate renewal.** Under **Certificates**, inspect Atlas to practice renewal or Orion to recover an expired certificate using a sample fingerprint.
+
+Restart the demo container to reset the examples. To stop the demo, run the following command.
 
 ```sh
 docker compose --profile preview stop demo
@@ -80,11 +95,11 @@ docker compose --profile preview stop demo
 
 ### Quick start with Docker Compose
 
-**Upgrading from beta.1?** [Back up and wait for jobs to finish](https://github.com/nib-101/Multimin/blob/main/docs/guide.md#before-stopping-or-upgrading). Keep your existing folder, volumes and settings. Change the image tag in your Compose file to `nib101/multimin:0.1.0-beta.2` and run `docker compose pull multimin && docker compose up -d multimin`. Skip the wizard.
+**Upgrading from beta.1 or beta.2?** [Back up and wait for jobs to finish](https://github.com/nib-101/Multimin/blob/main/docs/guide.md#before-stopping-or-upgrading). Keep your existing folder, volumes and settings. Change the image tag in your Compose file to `nib101/multimin:0.1.0-beta.3` and run `docker compose pull multimin && docker compose up -d multimin`. Skip the wizard.
 
 For a new installation, you’ll need Docker with the Compose plugin on AMD64 or ARM64. Choose one way to get started.
 
-- **Prefer a download?** Extract the [starter ZIP](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.2/multimin-0.1.0-beta.2-install.zip) into a new folder and follow `INSTALL.md`. It includes backup and restore tools.
+- **Prefer a download?** Extract the [starter ZIP](https://github.com/nib-101/Multimin/releases/download/v0.1.0-beta.3/multimin-0.1.0-beta.3-install.zip) into a new folder and follow `INSTALL.md`. It includes backup and restore tools.
 - **Prefer to copy and paste?** Follow the three steps below.
 
 **Keep Multimin private.** It saves Webmin logins that can give full control of your servers. These steps allow access only from the Docker host or through an SSH tunnel. Never expose Multimin directly to the internet.
@@ -96,7 +111,7 @@ For a new installation, you’ll need Docker with the Compose plugin on AMD64 or
 
 ```yaml
 x-runtime: &runtime
-  image: nib101/multimin:0.1.0-beta.2
+  image: nib101/multimin:0.1.0-beta.3
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]

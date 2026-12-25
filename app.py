@@ -4,6 +4,7 @@ import perimeter
 from flask.json.provider import DefaultJSONProvider
 import socket
 import telemetry
+import maintenance
 import notifications
 import releases
 import certificates
@@ -60,8 +61,9 @@ def legacy_event(item):
                 outcome='Legacy', packages=[], id=secrets.token_hex(8))
 
 
-def record(h, status, *, selection=None, audit=None, detail=None):
+def record(h, status, *, selection=None, audit=None, detail=None, docker_result=None):
     now = int(time.time())
+    h.pop('rebootStage',None)
     h.update(status=status, timestamp=now)
     active = h.pop('operation', None)
     entry = next((e for e in events if e['id'] == active), None) if active else None
@@ -93,6 +95,10 @@ def record(h, status, *, selection=None, audit=None, detail=None):
         entry.update(reboot=h.get('reboot'), remaining=len(h['packages']))
     if detail:
         entry['detail'] = detail
+    if demo and entry['kind']=='Reboot':
+        entry['simulated'] = True
+    if docker_result:
+        entry['dockerResult'] = docker_result
     entry.update(time=now, status=status, outcome=outcome)
     append_event(entry)
     save()
@@ -129,6 +135,15 @@ def demo_certificate(days, self_signed=True):
                 validity='expired' if days<=0 else 'valid', selfSigned=self_signed)
 
 
+demo_containers = {'reverse-proxy':'Healthy', 'postgres':'Running', 'backup':'Exited'}
+
+
+def demo_metrics(n,boot,services):
+    now = int(time.time())
+    return dict(cpu=n*6, memory=n*12, disk=25+n*7, os='Debian 12', kernel='6.1',
+                boot=boot, uptime=now-boot, checked=now, services={s:'Running' for s in services})
+
+
 if demo:
     if path.exists() or path.with_name('access.json').exists() or path.with_name('notifications.json').exists():
         raise RuntimeError('Demo requires an empty data directory')
@@ -136,7 +151,8 @@ if demo:
             ['Atlas', 'Orion', 'Nova', 'Kepler', 'Vega', 'Lyra'], [12, 0, 5, 0, 3, 0])):
         cert = demo_certificate([12,-3,85,150,210,300][i], i%3!=2)
         hosts[str(i)] = dict(certificate=cert, pin=cert['pin'] if cert['selfSigned'] else None,
-            name=name, address=name.lower()+'.example:10000',
+            name=name, address=name.lower()+'.example:10000', reboot=i==0,
+            demoBoot=int(time.time())-(i+1)*91800,
             security=['package-1'] if count else [],
             packages=['package-'+str(n+1) for n in range(count)],
             status='Updates available' if count else 'Current',
@@ -168,7 +184,7 @@ def authorize():
     if demo or request.endpoint=='favicon':
         return
     if request.endpoint=='static' and request.view_args.get('filename') in (
-            'login.js','style.css','sky.svg','rose.svg','lagoon.svg','amber.svg','multimin.png'):
+            'login.js','factor.js','style.css','sky.svg','rose.svg','lagoon.svg','amber.svg','multimin.png'):
         return
     if request.endpoint=='account' and request.view_args.get('op') in ('login','options','resume'):
         return
@@ -186,10 +202,11 @@ def authorize():
             if not isinstance(data,dict):
                 abort(400)
             sensitive = data.get('op') in ('add','remove','install','trust','unpin')
-        if request.endpoint in ('reboot','manage_history'):
+        if request.endpoint in ('reboot','manage_history','docker_recovery'):
             sensitive = request.view_args['step']=='confirm'
         if sensitive and time.monotonic()-g.session.get('verified',0)>=600:
-            return 'Confirm your identity',403,{'X-Multimin-Verify':'1'}
+            return 'Confirm your identity',403,{'X-Multimin-Verify':'1',
+                    'X-Multimin-Factor':'1' if sessions.factor else '0'}
 
 
 @app.post('/account/<op>')
@@ -235,12 +252,26 @@ def public_host(key, host):
             ('metrics','cpu memory disk os kernel uptime boot services containers checked error')):
         if isinstance(host.get(section),dict):
             result[section] = public_fields(host[section],fields)
+    if demo and 'demoBoot' in host and host.get('status')!='Rebooting':
+        metrics = demo_metrics(int(key)+1,host['demoBoot'],host.get('services',['webmin']))
+        if host.get('containers'):
+            metrics['containers'] = {n:demo_containers.get(n,'Missing') for n in host['containers']}
+        result['metrics'] = metrics
+    if host.get('status')=='Rebooting':
+        result['rebootStage'] = host.get('rebootStage','Rebooting…')
+    if host.get('dockerRecovery') and host.get('status')!='Rebooting':
+        checkpoint = host['dockerRecovery']
+        result['dockerReview'] = dict(id=checkpoint['id'],names=list(checkpoint['names'].values()),
+                                      stage=checkpoint['stage'],restore=checkpoint['restore'])
     return dict(result,id=key)
 
 
 def public_event(e):
     result = public_fields(e,'id server name address time duration kind status outcome detail '
                             'securityOnly simulated reported remaining reboot')
+    summary = maintenance.reboot_summary(e)
+    if summary:
+        result['dockerResult'] = summary
     result['packages'] = [public_fields(p,'name previous target installed verified')
                           for p in e.get('packages',[])]
     return result
@@ -582,9 +613,7 @@ def sample_host(key, h):
     try:
         if demo:
             n = int(key)+1
-            stats = dict(cpu=n*6, memory=n*12, disk=25+n*7, os='Debian 12', kernel='6.1',
-                         boot=int(time.time())-n*86400, uptime=n*86400,
-                         services={s:'Running' for s in services})
+            stats = demo_metrics(n,h['demoBoot'],services)
         else:
             stats = telemetry.collect(rpc_post(h), services)
         if containers:
@@ -649,7 +678,7 @@ def metrics():
     return '', 202
 
 
-demo_containers = {'reverse-proxy':'Healthy', 'postgres':'Running', 'backup':'Exited'}
+
 
 
 @app.post('/discover/<key>')
@@ -734,42 +763,144 @@ def compare():
     return {k:job.result() for k,job in jobs.items()}
 
 
-def reboot_host(h):
+def simulate_reboot(h,plan,settings):
+    names = list(plan[1]) if plan else []
+    stages = ['Stopping containers…'] if names else []
+    stages.extend(['Rebooting…','Waiting for server…'])
+    if names and settings['restore']:
+        stages.extend(['Waiting for Docker…','Starting containers…','Verifying containers…'])
+    for stage in stages:
+        with lock:
+            h['rebootStage'] = stage
+        time.sleep(2)
+    with lock:
+        h.update(demoBoot=int(time.time()), reboot=False)
+    if not names:
+        return None,'Simulated reboot.'
+    result = dict(stopped=names)
+    detail = 'Simulation. Stopped '+', '.join(names)+'. Server rebooted. '
+    if settings['restore']:
+        result.update(requested=['postgres'],healthy=['reverse-proxy'])
+        detail += 'The proxy started automatically. Multimin requested a start for postgres. Both are running.'
+    else:
+        detail += 'Startup left to Docker. Container status was not checked.'
+    return result,detail
+
+
+def reboot_host(h, plan=None, settings=None):
+    result = None
+    history = []
+    def note(message, stage=None):
+        history.append(message)
+        with lock:
+            entry = next(e for e in events if e['id']==h['operation'])
+            if stage:
+                h['rebootStage'] = stage
+            checkpoint = h.setdefault('dockerRecovery',dict(
+                id=entry['id'], before=plan[0], restore=settings['restore'],
+                names={i:t[0] for i,t in plan[1].items()}))
+            checkpoint['stage'] = message
+            entry['detail'] = ' '.join(history)
+            save()
+
+    status = 'Reboot cancelled'
     detail = 'Could not read the boot ID. No reboot requested.'
-    confirmed = False
     try:
         if demo:
-            time.sleep(2)
-            confirmed = True
+            result,detail = simulate_reboot(h,plan,settings)
+            status = 'Reboot confirmed'
         else:
             send = rpc_post(h)
-            before = telemetry.boot_id(send)
-            detail = 'Reboot unconfirmed. Check the console before retrying.'
+            before = telemetry.boot_id(send).lower()
+            if plan:
+                def docker_send(body):
+                    return post(h, '/rpc.cgi', body, max(105, settings['timeout']+40))
+                detail = 'No reboot requested. Verify container state manually.'
+                maintenance.prepare(docker_send,plan,settings,note)
+            if plan:
+                note('Requesting reboot. Waiting for a changed boot ID.', stage='Rebooting…')
+            status = 'Reboot unconfirmed'
+            detail = 'Check the console and running services before retrying.'
             try:
                 native.module_call(send,'init','reboot_system',[])
             except Exception:
                 # The service can disappear before the RPC response. Never retry.
                 pass
+            with lock:
+                h['rebootStage'] = 'Waiting for server…'
             deadline = time.monotonic()+300
             while time.monotonic()<deadline:
                 time.sleep(5)
                 try:
-                    if telemetry.boot_id(send)!=before:
-                        confirmed = True
-                        break
+                    after = telemetry.boot_id(send).lower()
                 except Exception:
                     continue
+                if after==before:
+                    continue
+                if plan:
+                    result = dict(stopped=[t[0] for t in plan[1].values()])
+                if plan and settings['restore']:
+                    status = 'Reboot confirmed · check Docker'
+                    detail = 'Verify containers manually.'
+                    note('Boot ID changed. Waiting for Docker.', stage='Waiting for Docker…')
+                    result.update(maintenance.restore(docker_send,plan,after,note))
+                status = 'Reboot confirmed'
+                detail = ('Automatic restore skipped.' if plan and not settings['restore']
+                          else 'Boot ID changed.' if not plan else '')
+                break
+    except maintenance.Halt as exc:
+        detail = str(exc)
     except Exception as exc:
         app.logger.warning('Reboot check failed (%s)',type(exc).__name__)
     with lock:
-        h.pop('metrics',None)
-        h.pop('reboot',None)
-        record(h,'Reboot confirmed' if confirmed else 'Reboot unconfirmed',
-               detail=('Simulation' if demo else 'Boot ID changed') if confirmed else detail)
-        if confirmed:
+        if status!='Reboot cancelled':
+            h.pop('metrics',None)
+            h.pop('reboot',None)
+        if status=='Reboot confirmed':
+            h.pop('dockerRecovery',None)
+        elif h.get('dockerRecovery'):
+            h['dockerRecovery']['stage'] = detail
+        record(h,status,detail=' '.join(history+[detail]).strip(),
+               docker_result=result if status=='Reboot confirmed' else None)
+        if status=='Reboot confirmed':
             record(h,'Checking')
-    if confirmed:
+    if status=='Reboot confirmed':
         run(h)
+
+
+@app.post('/docker-recovery/<step>')
+def docker_recovery(step):
+    data = request.get_json()
+    if demo or step not in ('check','confirm'):
+        abort(404)
+    if not isinstance(data,dict) or not isinstance(data.get('id'),str):
+        abort(400)
+    key = data['id']
+    with lock:
+        h = hosts.get(key)
+        checkpoint = h and h.get('dockerRecovery')
+        if not checkpoint or checkpoint['id']!=data.get('operation') or h['status'] in busy:
+            return 'Server changed or busy. Refresh and review again.',409
+        if step=='confirm':
+            if data.get('confirm')!='REVIEWED':
+                return 'Confirm you verified the server manually.',400
+            del h['dockerRecovery']
+            if h['status'] in ('Interrupted · verify manually','Reboot cancelled','Reboot unconfirmed','Reboot confirmed · check Docker'):
+                h['status'] = 'Docker reviewed · check updates'
+            append_event(dict(id=secrets.token_hex(12),server=key,name=h['name'],address=h['address'],
+                              time=int(time.time()),kind='Reboot',status='Docker reminder cleared',
+                              outcome='Completed',detail='Operator acknowledged the previous reboot.'))
+            save()
+            return '',204
+        target = h.copy()
+    try:
+        report = maintenance.inspect_recovery(rpc_post(target),checkpoint)
+    except Exception:
+        return 'Could not verify the server and Docker. Check the server console.',409
+    with lock:
+        if hosts.get(key) is not h or h.get('dockerRecovery') is not checkpoint or h['token']!=target['token']:
+            return 'Server changed. Refresh and review again.',409
+    return report
 
 
 @app.post('/reboot/<step>')
@@ -780,36 +911,76 @@ def reboot(step):
         if (not isinstance(ids,list) or not ids or any(not isinstance(i,str) or i not in hosts
                 for i in ids) or len(set(ids))!=len(ids)):
             return 'Select servers explicitly', 400
+        pending = challenges if demo else g.session.setdefault('reboots',{})
+        nonce = data.get('nonce','')
+        if not isinstance(nonce,str):
+            abort(400)
+        if step in ('expire','confirm') and nonce in pending:
+            deadline, original, _, _ = pending[nonce]
+            remaining = deadline-time.monotonic()
+            if remaining<=0:
+                del pending[nonce]
+                for key,address,_ in original:
+                    if key in hosts and hosts[key]['address']==address:
+                        append_event(dict(id=secrets.token_hex(12),server=key,name=hosts[key]['name'],
+                            address=address, time=int(time.time()), kind='Reboot', outcome='Expired',
+                            status='Reboot confirmation expired',
+                            detail='Nothing was stopped or restarted by this request.'))
+                save()
+                if step=='confirm':
+                    return 'Reboot confirmation expired. Review again.',409
+            elif step=='expire':
+                return dict(remaining=remaining)
+        if step=='expire':
+            return '',204
+        if any(hosts[i].get('dockerRecovery') for i in ids):
+            return 'Review the previous Docker reboot in Server details first.',409
         if any(unreachable(hosts[i]) for i in ids):
             return 'Deselect unreachable servers before rebooting.', 409
         if any(hosts[i]['status'] not in ('Current','Updates available') or
                not (demo or hosts[i].get('transport')=='Native RPC') for i in ids):
             return 'Run a successful native update check on each server first.', 409
-        now = time.monotonic()
-        pending = challenges if demo else g.session.setdefault('reboots',{})
-        for k in list(pending):
-            if pending[k][0]<now:
-                del pending[k]
         scope = [(i,hosts[i]['address'],hosts[i]['token']) for i in ids]
-        phrase = 'REBOOT '+str(len(ids))
-        if step=='review':
-            nonce = secrets.token_hex(16)
-            pending.clear()
-            pending[nonce]=(now+90,scope)
-            return dict(nonce=nonce,phrase=phrase,addresses=[row[1] for row in scope])
-        if step!='confirm':
+        settings = data.get('docker')
+        if settings is not None and (not maintenance.options(settings) or len(ids)>6):
+            return 'Choose up to six servers and valid Docker options.',400
+        phrase = 'REBOOT '+str(len(ids))+(' WITH DOCKER' if settings else '')
+        if step not in ('review','confirm'):
             abort(404)
-        if not isinstance(data.get('nonce',''), str):
-            abort(400)
-        challenge = pending.pop(data.get('nonce',''), None)
-        if not challenge or challenge[1]!=scope or data.get('confirm')!=phrase:
-            return 'Confirmation expired or invalid. Review again.',409
-        for i in ids:
-            h = hosts[i]
-            h['token'] = secrets.token_hex()
-            record(h,'Rebooting')
-            workers.submit(reboot_host,h)
-    return '',202
+        if step=='confirm':
+            challenge = pending.pop(nonce, None)
+            if (not challenge or challenge[1]!=scope or data.get('confirm')!=phrase
+                    or settings!=challenge[2]):
+                return 'Confirmation expired or invalid. Review again.',409
+            for i in ids:
+                h = hosts[i]
+                h['token'] = secrets.token_hex()
+                record(h,'Rebooting')
+                workers.submit(reboot_host,h,challenge[3].get(i),settings)
+            return '',202
+        targets = [hosts[i].copy() for i in ids]
+
+    plans = {}
+    if settings and demo:
+        plans = {key:(key,{n:(n,None) for n,state in demo_containers.items()
+                           if state in ('Running','Healthy')}) for key in ids}
+    elif settings:
+        try:
+            for key,target in zip(ids,targets):
+                plans[key] = maintenance.review(rpc_post(target))
+        except maintenance.Halt as exc:
+            return str(exc),409
+        except Exception:
+            return 'Could not verify Docker and the boot ID on every server. Nothing stopped.',409
+        if len({plan[0] for plan in plans.values()})!=len(ids):
+            return 'Select each physical server only once.',409
+    with lock:
+        nonce = secrets.token_hex(16)
+        pending.clear()
+        lifetime = 90
+        pending[nonce]=(time.monotonic()+lifetime,scope,settings,plans)
+        return dict(nonce=nonce,phrase=phrase,seconds=lifetime,addresses=[row[1] for row in scope],
+                    containers=[sorted(t[0] for t in plan[1].values()) for plan in plans.values()])
 
 
 monitor_enabled = not demo and os.getenv('MONITOR') == '1'
@@ -1127,7 +1298,7 @@ def run(h, selection=None, security_only=False):
                 stage = 'Checking remaining updates'
                 security = []
                 packages = scan(h,security=security)
-        reboot = None if demo else reboot_status(h)
+        reboot = h.get('reboot',False) if demo else reboot_status(h)
         with lock:
             recovered = unreachable(h) or h.get('metrics',{}).get('checked',0) < h.get('link',{}).get('seen',0)
             link_result(h)
@@ -1344,7 +1515,7 @@ def scheduled_checks():
     jobs = []
     for h in hosts.values():
         if (not unreachable(h) and h.get('transport') and not h.get('expected')
-                and h['status'] in ('Current','Updates available','Check failed','Local capacity busy','Renewed · check updates')):
+                and h['status'] in ('Current','Updates available','Check failed','Local capacity busy','Renewed · check updates','Docker reviewed · check updates')):
             record(h,'Checking')
             jobs.append(workers.submit(run,h))
     return jobs
